@@ -4,4 +4,8 @@
     <string name="title_activity_main">DAA</string>
     <string name="package_name">com.snet.musicapk</string>
     <string name="custom_url_scheme">com.snet.musicapk</string>
+    <string name="widget_small_desc">재생/일시정지</string>
+    <string name="widget_square_desc">앨범아트와 재생/일시정지</string>
+    <string name="widget_wide_desc">곡 제목과 이전·재생·다음</string>
+    <string name="widget_large_desc">폴더 진행률, 건너뛰기, 북마크 추가</string>
 </resources>

@@ -273,3 +273,85 @@ input, textarea, button, select { font-family: inherit; }
 .excerptOption .chip { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .chip:disabled { opacity: .35; }
 .exportActions { margin-top: 4px; }
+
+/* 작은 화면: 갤럭시 Z 플립 커버화면(플렉스 윈도우, 약 360×374)과 가로로 눕힌 폰.
+   세로 공간이 부족하면 여백과 버튼을 줄이고, 앨범아트가 남는 공간만 쓰게 한다. */
+@media (max-height: 560px) {
+  :root { --pad: 14px; }
+  .screen { padding: calc(env(safe-area-inset-top) + 4px) var(--pad) calc(env(safe-area-inset-bottom) + 6px); }
+  .bar { min-height: 38px; }
+  .icon { width: 38px; height: 38px; }
+  .icon svg { width: 21px; height: 21px; }
+  .bar.icons .icon:first-child { margin-left: -8px; }
+  .bar.icons .icon:last-child:not(:first-child) { margin-right: -8px; }
+  #browseTitle { font-size: 18px; }
+  h1 { font-size: 16px; }
+
+  /* 재생 화면 */
+  .folderCard { margin-top: 0; padding: 6px 12px 5px; border-radius: 12px; }
+  .folderRow { font-size: 13px; }
+  #folderPct { font-size: 12px; }
+  .folderTime { font-size: 11px; }
+  .seek.thin { height: 18px; }
+  .artWrap { min-height: 0; padding: 6px 0; }
+  .thumb { border-radius: 14px; }
+  .titleRow { margin-bottom: 0; }
+  #trackTitle { font-size: 16px; -webkit-line-clamp: 1; }
+  .round, #btnInfo { width: 34px; height: 34px; }
+  .round svg { width: 18px; height: 18px; }
+  .seek { height: 22px; }
+  .times { font-size: 11px; }
+  .controls { margin: 2px -4px 4px; }
+  .ctl { width: 44px; height: 44px; }
+  .ctl svg { width: 23px; height: 23px; }
+  .ctl.seek10 svg { width: 28px; height: 28px; }
+  .ctl.main { width: 54px; height: 54px; }
+  .ctl.main svg { width: 24px; height: 24px; }
+  .ctl b { font-size: 9px; }
+  .pill { height: 26px; min-width: 38px; padding: 0 10px; font-size: 11px; }
+
+  /* 목록·설정 */
+  .tabs { gap: 12px; margin-top: 0; }
+  .tabs button { padding: 4px 0; font-size: 14px; }
+  .tabs button.on { font-size: 17px; }
+  .searchBar input { height: 34px; }
+  .list { margin-top: 6px; }
+  .list .main { gap: 10px; padding: 7px 0; }
+  .list .name, .mini .name { font-size: 14px; }
+  .tile { width: 36px; height: 36px; border-radius: 10px; }
+  .mini { margin-top: 4px; padding: 4px 4px 4px 12px; }
+  .sec { margin: 12px 0 8px; font-size: 14px; }
+  .panel { padding: 12px; }
+  .band .track { height: 110px; }
+  .empty { margin-top: 24px; }
+  .access p { margin-bottom: 14px; }
+  .toast { top: calc(env(safe-area-inset-top) + 44px); }
+
+  /* 시트·대화상자: 화면을 넘지 않고 안에서 스크롤 */
+  .dim { padding: 10px; }
+  .dim.bottom { padding: 0; }
+  .infoPanel { max-height: 96vh; overflow-y: auto; padding: 18px 14px calc(env(safe-area-inset-bottom) + 10px); border-radius: 18px 18px 0 0; }
+  .infoPanel::before { top: 6px; }
+  .menuList button { padding: 11px 2px; font-size: 14px; }
+  .dialog { max-height: 100%; overflow-y: auto; padding: 16px; }
+  #excerptCanvas { max-width: min(100%, 34vh); margin: 6px auto; }
+}
+
+/* 낮은 화면(플립5·6 커버화면 등): 폴더 시간 줄을 빼서 앨범아트 자리를 확보한다. */
+@media (max-height: 400px) {
+  #player .folderTime { display: none; }
+}
+/* 아주 낮은 화면: 앨범아트와 보조 버튼을 빼고 조작부만 남긴다. */
+@media (max-height: 320px) {
+  #player .thumb { display: none; }
+  #player .artWrap { padding: 0; }
+  #player .extras { display: none; }
+}
+
+/* 좁은 화면(커버화면 등): 컨트롤 간격을 좁힌다. */
+@media (max-width: 340px) {
+  :root { --pad: 12px; }
+  .controls { margin-left: -8px; margin-right: -8px; }
+  .ctl { width: 40px; }
+  .list.grid { gap: 10px 8px; }
+}

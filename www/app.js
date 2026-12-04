@@ -46,7 +46,42 @@
   // ---- 화면 전환 ----
   const BOTTOM_SHEETS = { info: () => closeInfo() };
   function closeBottom(id) { (BOTTOM_SHEETS[id] || (() => { $(id).hidden = true; }))(); }
-  function show(id) { for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id; }
+  function show(id) { for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id; rememberUi(); }
+
+  // ---- 보던 화면 기억 ----
+  // 플립을 접거나 펴면 시스템이 앱 화면을 다시 만들어 페이지가 새로 뜬다. 그때 보던 화면으로 돌아가려고 남긴다.
+  const savedUi = load('ui', null);
+  let uiTimer = 0, uiReady = false; // 시작해서 복원을 마치기 전에는 덮어쓰지 않는다.
+  function rememberUi() {
+    if (!uiReady) return;
+    clearTimeout(uiTimer);
+    uiTimer = setTimeout(() => {
+      const screen = ['folders', 'player', 'sheet', 'settings'].find(s => !$(s).hidden);
+      save('ui', {
+        screen, sheetMode, coll: sheetMode === 'coll' && sheetColl ? sheetColl.path : null,
+        path: browsing ? browsing.path : null,
+        scroll: { browseList: $('browseList').scrollTop, libList: $('libList').scrollTop },
+      });
+    }, 150);
+  }
+  for (const id of ['browseList', 'libList']) $(id).addEventListener('scroll', rememberUi, { passive: true });
+  async function restoreUi(ui) {
+    if (!ui || ui.screen === 'player') return;
+    if (ui.screen === 'settings') { openSettings(); return; }
+    if (ui.screen === 'sheet' && ui.sheetMode === 'coll' && ui.coll) {
+      const coll = await collectionByPath(ui.coll).catch(() => null);
+      if (coll) { openCollection(coll); return; }
+    }
+    if (ui.screen === 'sheet' && ui.sheetMode && ui.sheetMode !== 'coll' && folder) { openSheet(ui.sheetMode); return; }
+    if (libTab === 'folder') {
+      if (!(await browse(ui.path || '')) && ui.path) await browse('');
+    } else await renderLibrary();
+    const sc = ui.scroll || {};
+    requestAnimationFrame(() => {
+      if (sc.browseList) $('browseList').scrollTop = sc.browseList;
+      if (sc.libList) $('libList').scrollTop = sc.libList;
+    });
+  }
   const pathText = f => (f.crumbs || []).map(c => c.name).join(' › ');
   function setSeek(el, ratio) { el.value = Math.round(ratio * 1000); el.style.setProperty('--p', ratio * 100 + '%'); }
 
@@ -553,7 +588,7 @@
     duration = f.tracks[index].duration;
     save('lastFolder', f.path);
     renderTrack(); renderProgress(); show('player');
-    await B.setQueue(f.tracks, index, position, !!autoplay, f.path);
+    await B.setQueue(f.tracks, index, position, !!autoplay, f.path, f.name);
     adoptMarks();
   }
 
@@ -1211,8 +1246,36 @@
   }
   function setSkip(key, value, chipsId, valueId) {
     prefs[key] = value;
-    savePrefs(); applySkipLabels(); renderSkip(key, chipsId, valueId);
+    savePrefs(); applySkipLabels(); renderSkip(key, chipsId, valueId); syncWidget();
   }
+  // 홈 화면 위젯이 앱과 같은 테마 색과 건너뛰기 초를 쓰게 한다.
+  function syncWidget() {
+    if (B.widgetPrefs) B.widgetPrefs({ theme: prefs.theme, back: prefs.skipBack, fwd: prefs.skipFwd }).catch(() => {});
+  }
+  // 위젯에서 누른 북마크를 가져와 합치고, 위젯의 재생 버튼으로 열렸으면 재생한다.
+  async function takeWidget() {
+    if (!B.takeWidget) return;
+    const r = await B.takeWidget().catch(() => null);
+    if (!r) return;
+    const list = r.marks || [];
+    if (list.length) {
+      const all = marks();
+      for (const w of list) {
+        const t = folder && folder.tracks.find(x => x.uri === w.uri);
+        all.push({
+          id: w.at + '-' + Math.random().toString(36).slice(2, 7),
+          folder: (t && t.dir) || w.folder || (folder && folder.path) || '',
+          uri: w.uri, title: (t && t.title) || w.title, position: w.position, memo: '',
+          duration: (t && t.duration) || w.duration || 0,
+        });
+      }
+      save('bookmarks', all);
+      toast(`위젯에서 추가한 북마크 ${list.length}개를 저장했습니다.`);
+      if (!$('sheet').hidden) renderSheet();
+    }
+    if (r.play && folder && !playing) B.play();
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && uiReady) takeWidget(); });
 
   function applyEq() {
     B.setEq(prefs.eqOn, prefs.eqGains).catch(() => {});
@@ -1306,6 +1369,7 @@
     document.documentElement.dataset.theme = key;
     document.documentElement.classList.toggle('light', !theme.dark);
     B.setTheme(!!theme.dark, theme.bg).catch(() => {});
+    syncWidget();
     for (const b of $('themeChips').children) b.classList.toggle('on', b.dataset.theme === key);
   }
   for (const [key, theme] of Object.entries(THEMES)) {
@@ -1572,7 +1636,14 @@
     for (const k in r) r[k].uri = fix(r[k].uri);
     save('resume', r);
   }
-  async function start() {
+  async function start(restored) {
+    try {
+      await openLast();
+      if (restored) await restoreUi(savedUi);
+    } finally { uiReady = true; rememberUi(); }
+    takeWidget();
+  }
+  async function openLast() {
     $('access').hidden = true;
     migrateZipUris();
     B.requestNotifications().catch(() => {});
@@ -1594,11 +1665,13 @@
   async function connectFolder() { if (await B.requestAccess()) { $('access').hidden = true; start(); } }
   $('btnAccess').onclick = connectFolder;
   $('btnConnect').onclick = async () => { await B.requestAccess(); browse(''); };
-  B.hasAccess().then(({ granted, store, version }) => {
+  B.hasAccess().then(({ granted, store, version, restored }) => {
     storeMode = !!store;
     if (B.web) $('btnConnect').textContent = '가져오기';
     $('appVersion').textContent = `DIV AUDIO APP 버전 ${version || ''}`;
     renderTabs();
-    if (granted) start(); else if (libTab !== 'folder') setTab(libTab); else showAccess();
+    if (granted) { start(restored); return; }
+    uiReady = true;
+    if (libTab !== 'folder') setTab(libTab); else showAccess();
   });
 })();

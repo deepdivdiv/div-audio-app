@@ -39,18 +39,25 @@ public class PlaybackService extends MediaSessionService {
     static volatile PlaybackService instance;
     /** 재생 중인 목록의 폴더. 곡 위치를 폴더별 마지막 곡과 함께 저장할 때 쓴다. */
     static volatile String queueFolder;
+    /** 재생 중인 목록의 이름과 곡 길이. 위젯이 폴더 이름과 폴더 진행률을 보여줄 때 쓴다. */
+    static volatile String queueName;
+    static volatile long[] queueDurations;
 
     private MediaSession session;
     private ExoPlayer exo;
     private ResumeStore resume;
     private final Handler main = new Handler(Looper.getMainLooper());
     private long sleepDeadline;
+    private int widgetTick;
     private boolean sleepAtEnd;
 
     private final Runnable saver = new Runnable() {
         @Override
         public void run() {
             saveNow();
+            if (++widgetTick % 5 == 0) {
+                MusicWidget.updateProgress(PlaybackService.this); // 10초마다 위젯 진행률
+            }
             if (exo != null && exo.isPlaying()) {
                 main.postDelayed(this, SAVE_INTERVAL_MS);
             }
@@ -83,6 +90,12 @@ public class PlaybackService extends MediaSessionService {
             } else {
                 saveNow();
             }
+            MusicWidget.update(PlaybackService.this);
+        }
+
+        @Override
+        public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+            MusicWidget.update(PlaybackService.this);
         }
 
         @Override
@@ -95,6 +108,9 @@ public class PlaybackService extends MediaSessionService {
                 resume.clear(oldPosition.mediaItem.mediaId);
             }
             saveNow();
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                MusicWidget.updateProgress(PlaybackService.this);
+            }
         }
 
         @Override
@@ -102,6 +118,7 @@ public class PlaybackService extends MediaSessionService {
             if (state == Player.STATE_ENDED) {
                 saveNow();
             }
+            MusicWidget.update(PlaybackService.this);
         }
 
         @Override
@@ -109,6 +126,7 @@ public class PlaybackService extends MediaSessionService {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 setSleep(0, false);
             }
+            MusicWidget.update(PlaybackService.this);
         }
     };
 
@@ -142,6 +160,12 @@ public class PlaybackService extends MediaSessionService {
         if (sleepDeadline != 0) {
             main.post(sleepTick);
         }
+    }
+
+    /** 위젯이 같은 프로세스에서 바로 조작한다. 메인 스레드에서만 쓴다. */
+    @Nullable
+    Player player() {
+        return exo;
     }
 
     long sleepLeft() {
@@ -212,6 +236,7 @@ public class PlaybackService extends MediaSessionService {
         session.release();
         session = null;
         super.onDestroy();
+        MusicWidget.update(this); // 버튼을 '앱 열기'로 바꿔 그린다.
     }
 
     /**

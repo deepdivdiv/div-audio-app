@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 2x2: 앨범아트로 꽉 채우고 가운데에 재생/일시정지 버튼만. 나머지 부분을 누르면 앱이 열린다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wg_bg"
+    android:clipToOutline="true">
+
+    <ImageView android:id="@+id/wg_bg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_tint" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_note" android:layout_width="56dp" android:layout_height="56dp" android:layout_gravity="center" android:alpha="0.3" android:src="@drawable/wg_note" android:importantForAccessibility="no" />
+
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="62dp" android:layout_height="62dp" android:layout_gravity="center" android:contentDescription="재생/일시정지">
+        <ImageView android:id="@+id/wg_play_circle" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_circle" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/wg_play_icon" android:layout_width="28dp" android:layout_height="28dp" android:layout_gravity="center" android:src="@drawable/wg_play" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

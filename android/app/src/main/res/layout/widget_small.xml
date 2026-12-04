@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1x1: 칸 모양과 상관없이 1:1 정사각형 타일. 둥근 정사각형 그림(앨범아트 또는 테마 색)을 가운데 맞추고 그 위에 재생 버튼.
+     칸의 남는 부분은 투명하다. 버튼 말고 다른 곳을 누르면 앱이 열린다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="44dp" android:layout_height="44dp" android:layout_gravity="center" android:contentDescription="재생/일시정지">
+        <ImageView android:id="@+id/wg_play_circle" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_circle" android:importantForAccessibility="no" />
+        <ImageView android:id="@+id/wg_play_icon" android:layout_width="21dp" android:layout_height="21dp" android:layout_gravity="center" android:src="@drawable/wg_play" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

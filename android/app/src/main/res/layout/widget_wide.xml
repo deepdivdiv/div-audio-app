@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 4x1: 앨범아트, 곡 제목, 폴더 이름, 이전/재생/다음. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/wg_bg"
+    android:clipToOutline="true">
+
+    <ImageView android:id="@+id/wg_bg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_tint" android:layout_width="match_parent" android:layout_height="match_parent" android:importantForAccessibility="no" />
+
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="6dp">
+
+        <FrameLayout android:layout_width="46dp" android:layout_height="46dp" android:background="@drawable/wg_art_bg" android:clipToOutline="true">
+            <ImageView android:id="@+id/wg_note" android:layout_width="22dp" android:layout_height="22dp" android:layout_gravity="center" android:alpha="0.45" android:src="@drawable/wg_note" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="centerCrop" android:importantForAccessibility="no" />
+        </FrameLayout>
+
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="10dp" android:layout_marginEnd="4dp" android:orientation="vertical">
+            <TextView android:id="@+id/wg_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:singleLine="true" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/wg_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:alpha="0.72" android:ellipsize="end" android:singleLine="true" android:textSize="12sp" />
+        </LinearLayout>
+
+        <ImageView android:id="@+id/wg_prev" android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/wg_ripple" android:padding="9dp" android:src="@drawable/wg_prev" android:contentDescription="이전 트랙" />
+        <FrameLayout android:id="@+id/wg_play" android:layout_width="42dp" android:layout_height="42dp" android:layout_marginStart="2dp" android:layout_marginEnd="2dp" android:contentDescription="재생/일시정지">
+            <ImageView android:id="@+id/wg_play_circle" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/wg_circle" android:importantForAccessibility="no" />
+            <ImageView android:id="@+id/wg_play_icon" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:src="@drawable/wg_play" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <ImageView android:id="@+id/wg_next" android:layout_width="38dp" android:layout_height="38dp" android:background="@drawable/wg_ripple" android:padding="9dp" android:src="@drawable/wg_next" android:contentDescription="다음 트랙" />
+    </LinearLayout>
+</FrameLayout>

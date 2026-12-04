@@ -3,6 +3,7 @@ package com.snet.musicapk;
 import android.Manifest;
 import android.content.ComponentName;
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Bitmap;
@@ -186,6 +187,7 @@ public class MusicPlayerPlugin extends Plugin {
         result.put("granted", hasFileAccess());
         result.put("store", BuildConfig.STORE);
         result.put("version", BuildConfig.VERSION_NAME);
+        result.put("restored", MainActivity.restored);
         call.resolve(result);
     }
 
@@ -386,17 +388,18 @@ public class MusicPlayerPlugin extends Plugin {
 
     // ---- 앨범아트 ----
 
-    private void setSource(MediaMetadataRetriever r, Uri uri) throws IOException {
+    static void setSource(Context context, MediaMetadataRetriever r, Uri uri) throws IOException {
         if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) {
-            r.setDataSource(new BytesSource(ZipLibrary.readHead(getContext(), uri)));
+            r.setDataSource(new BytesSource(ZipLibrary.readHead(context, uri)));
         } else {
-            r.setDataSource(getContext(), uri);
+            r.setDataSource(context, uri);
         }
     }
 
-    private byte[] embeddedPicture(Uri uri) throws IOException {
+    /** 곡에 들어 있는 앨범아트. 위젯도 같이 쓴다. */
+    static byte[] embeddedPicture(Context context, Uri uri) throws IOException {
         try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
-            setSource(r, uri);
+            setSource(context, r, uri);
             return r.getEmbeddedPicture();
         }
     }
@@ -407,7 +410,7 @@ public class MusicPlayerPlugin extends Plugin {
         new Thread(() -> {
             JSObject result = new JSObject();
             try {
-                byte[] art = embeddedPicture(Uri.parse(uri));
+                byte[] art = embeddedPicture(getContext(), Uri.parse(uri));
                 if (art != null) {
                     result.put("dataUrl", toDataUrl(art, 800));
                 }
@@ -434,7 +437,7 @@ public class MusicPlayerPlugin extends Plugin {
                 } else {
                     byte[] art = null;
                     try {
-                        art = embeddedPicture(Uri.parse(uri));
+                        art = embeddedPicture(getContext(), Uri.parse(uri));
                     } catch (Exception ignored) {
                         // 앨범아트 없음으로 처리한다.
                     }
@@ -491,7 +494,7 @@ public class MusicPlayerPlugin extends Plugin {
                 // 기본 분석기가 읽을 수 있는 만큼 보여 준다.
             }
             try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
-                setSource(r, uri);
+                setSource(getContext(), r, uri);
                 fill(tags, r, "제목", MediaMetadataRetriever.METADATA_KEY_TITLE);
                 fill(tags, r, "아티스트", MediaMetadataRetriever.METADATA_KEY_ARTIST);
                 fill(tags, r, "앨범", MediaMetadataRetriever.METADATA_KEY_ALBUM);
@@ -777,6 +780,14 @@ public class MusicPlayerPlugin extends Plugin {
         long position = call.getDouble("position", 0.0).longValue();
         boolean play = call.getBoolean("play", false);
         String folder = call.getString("folder");
+        String name = call.getString("name");
+        long[] durations = new long[tracks.length()];
+        for (int i = 0; i < durations.length; i++) {
+            JSONObject t = tracks.optJSONObject(i);
+            durations[i] = t == null ? 0 : Math.max(0, t.optLong("duration", 0));
+        }
+        PlaybackService.queueName = name;
+        PlaybackService.queueDurations = durations;
         withController(call, c -> {
             try {
                 PlaybackService service = PlaybackService.instance;
@@ -794,6 +805,7 @@ public class MusicPlayerPlugin extends Plugin {
                         c.play();
                     }
                     emitState(); // 앱을 다시 열어도 재생 중인 곡을 끊지 않는다.
+                    MusicWidget.update(getContext());
                     return;
                 }
                 List<MediaItem> items = new ArrayList<>(tracks.length());
@@ -918,6 +930,24 @@ public class MusicPlayerPlugin extends Plugin {
         }
         EqProcessor.configure(call.getBoolean("enabled", false), gains);
         call.resolve();
+    }
+
+    // ---- 홈 화면 위젯 ----
+
+    @PluginMethod
+    public void widgetPrefs(PluginCall call) {
+        MusicWidget.setPrefs(getContext(), call.getString("theme", "black"), call.getInt("back", 10), call.getInt("fwd", 10));
+        call.resolve();
+    }
+
+    /** 위젯에서 누른 북마크와 '재생' 요청을 가져간다. */
+    @PluginMethod
+    public void takeWidget(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(MusicWidget.take(getContext())));
+        } catch (JSONException e) {
+            call.reject(e.getMessage());
+        }
     }
 
     @PluginMethod
