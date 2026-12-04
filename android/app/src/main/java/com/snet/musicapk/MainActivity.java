@@ -32,6 +32,8 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         MusicWidget.checkLaunch(intent);
+        // 앱이 이미 떠 있을 때(퀵패널을 내렸다 올린 경우 등)는 화면이 다시 보이는 이벤트가 없어서 직접 알린다.
+        if (getBridge() != null) getBridge().triggerWindowJSEvent("daaLaunch");
     }
 
     @Override

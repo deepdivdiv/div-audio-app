@@ -45,6 +45,7 @@ public final class MusicWidget {
 
     private static final String ACTION = "com.snet.musicapk.WIDGET.";
     private static final String EXTRA_PLAY = "widgetPlay";
+    private static final String EXTRA_PLAYER = "openPlayer";
     private static final String PREFS = "widget";
     private static final int ART_SIZE = 384;
     private static final int TALL_HEIGHT_DP = 300; // 3줄 이상. One UI 홈 화면은 2줄이 230dp쯤이다.
@@ -52,6 +53,8 @@ public final class MusicWidget {
 
     /** 위젯의 재생 버튼으로 앱이 열렸으면, 앱이 목록을 불러온 뒤 재생을 시작한다. */
     static volatile boolean pendingPlay = false;
+    /** 알림·퀵패널의 미디어 카드를 눌러 앱이 열렸으면 재생 화면을 보여 준다. */
+    static volatile boolean pendingPlayer = false;
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService artWorker = Executors.newSingleThreadExecutor();
@@ -393,6 +396,19 @@ public final class MusicWidget {
             pendingPlay = true;
             intent.removeExtra(EXTRA_PLAY);
         }
+        if (intent != null && intent.getBooleanExtra(EXTRA_PLAYER, false)) {
+            pendingPlayer = true;
+            intent.removeExtra(EXTRA_PLAYER);
+        }
+    }
+
+    /** 미디어 세션이 '이 앱 열기'로 쓰는 인텐트. 재생 화면으로 연다. */
+    static PendingIntent openPlayer(Context c) {
+        Intent i = new Intent(c, MainActivity.class)
+            .setAction(ACTION + "open.player")
+            .putExtra(EXTRA_PLAYER, true)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(c, 3, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     }
 
     // ---- 버튼 처리 ----
@@ -476,7 +492,9 @@ public final class MusicWidget {
         JSONObject out = new JSONObject();
         out.put("marks", new JSONArray(sp.getString("marks", "[]")));
         out.put("play", pendingPlay);
+        out.put("player", pendingPlayer);
         pendingPlay = false;
+        pendingPlayer = false;
         sp.edit().remove("marks").commit();
         return out;
     }

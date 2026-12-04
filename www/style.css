@@ -177,7 +177,7 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .round.small { width: 38px; height: 38px; }
 .titleRow { gap: 8px; }
 #btnInfo { width: 38px; height: 38px; }
-.dim.bottom { align-items: end; padding: 0; }
+.dim.bottom { align-items: end; padding: 0; grid-template-columns: minmax(0, 1fr); } /* 안의 내용이 넓어도 창이 화면보다 커지지 않게 */
 .infoPanel { width: 100%; max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 22px 22px 0 0; padding: 16px 18px calc(env(safe-area-inset-bottom) + 16px); box-shadow: 0 -16px 48px rgba(0,0,0,.5); }
 .infoHead { display: flex; align-items: center; gap: 12px; flex: none; }
 .infoHead .text { flex: 1; min-width: 0; }
@@ -385,3 +385,10 @@ input, textarea, button, select { font-family: inherit; }
   .ctl { width: 40px; }
   .list.grid { gap: 10px 8px; }
 }
+/* 크기·굵기: < 값 > 로 넘긴다. */
+.excerptOption > span.gap { margin-left: 4px; }
+.stepper { flex: 1 1 0; min-width: 0; display: flex; align-items: center; height: 32px; border-radius: 16px; background: rgba(var(--ink),.1); }
+.stepper button { flex: none; width: 36px; height: 32px; display: grid; place-items: center; border-radius: 16px; color: inherit; }
+.stepper button svg { width: 18px; height: 18px; }
+.stepper button:disabled { opacity: .25; }
+.stepper b { flex: 1; min-width: 0; text-align: center; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }

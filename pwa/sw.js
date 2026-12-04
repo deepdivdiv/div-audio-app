@@ -1,7 +1,7 @@
 // 오프라인에서도 앱이 열리도록 화면 파일을 캐시한다. 음악은 IndexedDB에 있어서 여기서 다루지 않는다.
 // __BUILD__는 배포할 때 빌드 번호로 바뀌어서, 새 버전이 올라가면 캐시가 새로 만들어진다.
 const CACHE = 'daa-__BUILD__';
-const FILES = ['./', 'index.html', 'style.css', 'theme.css', 'licenses.js', 'gestures.js', 'libutil.js', 'playlog.js', 'webbridge.js', 'bridge.js', 'app.js', 'manifest.webmanifest', 'icon.png'];
+const FILES = ['./', 'index.html', 'style.css', 'theme.css', 'licenses.js', 'gestures.js', 'libutil.js', 'playlog.js', 'fonts/PretendardVariable.woff2', 'webbridge.js', 'bridge.js', 'app.js', 'manifest.webmanifest', 'icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE)

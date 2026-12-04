@@ -207,7 +207,11 @@ public class PlaybackService extends MediaSessionService {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build();
         exo.addListener(listener);
-        session = new MediaSession.Builder(this, exo).setCallback(new Callback()).build();
+        // 알림·퀵패널의 미디어 카드를 누르면 앱의 재생 화면을 연다.
+        session = new MediaSession.Builder(this, exo)
+            .setCallback(new Callback())
+            .setSessionActivity(MusicWidget.openPlayer(this))
+            .build();
         instance = this;
     }
 

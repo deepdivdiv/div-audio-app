@@ -741,7 +741,7 @@
     ctx.restore();
   }
   async function drawRecap(canvas, st) {
-    const F = EXCERPT_FONTS[excerptFont()];
+    const F = fontFamily(excerptFont());
     const ctx = canvas.getContext('2d'), CW = canvas.width, CH = canvas.height, PAD = 96, W = CW - PAD * 2;
     const year = histMonth.getFullYear(), m = histMonth.getMonth();
     const top = st.albums.slice(0, 3);
@@ -827,6 +827,7 @@
     ctx.fillText('DIV AUDIO APP', PAD, CH - PAD - 10);
   }
   async function openRecap(st) {
+    await loadPretendard();
     await drawRecap($('recapCanvas'), st);
     $('recapMenu').hidden = false;
   }
@@ -1138,8 +1139,30 @@
     img.onerror = () => resolve(null);
     img.src = url;
   });
-  const EXCERPT_FONTS = { system: '"DAA System", system-ui, sans-serif', basic: 'system-ui, sans-serif' };
-  async function drawExcerpt(canvas, m, artUrl, EXCERPT_FONT) {
+  // 이미지 기본 글꼴은 앱에 넣어 둔 프리텐다드(SIL OFL 1.1, 한글·영문 모두). 가변 글꼴이라 굵기를 자유롭게 고른다.
+  const EXCERPT_FONTS = { pretendard: '"DAA Pretendard", system-ui, sans-serif', system: '"DAA System", system-ui, sans-serif' };
+  let pretendardReady = null;
+  function loadPretendard() {
+    if (!pretendardReady) {
+      const face = new FontFace('DAA Pretendard', 'url("fonts/PretendardVariable.woff2") format("woff2")', { weight: '45 920' });
+      pretendardReady = face.load().then(f => { document.fonts.add(f); }).catch(() => { pretendardReady = null; });
+    }
+    return pretendardReady;
+  }
+  // 글자 크기 1~5단계(3이 기본)와 굵기. 메모 글자 기준이고 시간과 곡 제목은 따라서 조금씩 바뀐다.
+  const EXCERPT_SIZES = [0.7, 0.85, 1, 1.15, 1.3];
+  const EXCERPT_WEIGHTS = [['얇게', 300], ['보통', 400], ['중간', 500], ['굵게', 600], ['아주 굵게', 800]];
+  const excerptWeightIndex = () => { const i = EXCERPT_WEIGHTS.findIndex(w => w[1] === prefs.excerptWeight); return i < 0 ? 3 : i; };
+  const excerptStyle = () => ({
+    family: fontFamily(excerptFont()),
+    scale: EXCERPT_SIZES[(prefs.excerptSize || 3) - 1] || 1,
+    weight: EXCERPT_WEIGHTS[excerptWeightIndex()][1],
+  });
+
+  const fontFamily = key => EXCERPT_FONTS[key] || EXCERPT_FONTS.pretendard;
+
+  async function drawExcerpt(canvas, m, artUrl, st) {
+    const F = st.family, k = st.scale, wt = st.weight;
     const ctx = canvas.getContext('2d'), S = canvas.width, P = 96, W = S - P * 2;
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, S, S);
@@ -1151,16 +1174,18 @@
       ctx.fillRect(0, 0, S, S);
     }
     const memo = (m.memo || '').trim();
-    const footer = 110, timeSize = 42, gap = 34;
+    const footer = 110, timeSize = Math.round(42 * (0.5 + k / 2)), gap = 34;
     const room = S - P * 2 - footer - timeSize - gap;
-    let size = 70, lines = [];
-    for (; size >= 34; size -= 4) {
-      ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
+    // 메모가 길면 넘치지 않을 때까지 줄인다. 크기 단계는 시작 크기와 최소 크기를 함께 바꾼다.
+    const maxSize = Math.round(70 * k), minSize = Math.round(34 * k);
+    let size = maxSize, lines = [];
+    for (; size >= minSize; size -= 4) {
+      ctx.font = `${wt} ${size}px ${F}`;
       lines = memo ? wrapText(ctx, memo, W) : [];
       if (lines.length * size * 1.45 <= room) break;
     }
-    size = Math.max(size, 34);
-    ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
+    size = Math.max(size, minSize);
+    ctx.font = `${wt} ${size}px ${F}`;
     const lineHeight = size * 1.45, maxLines = Math.floor(room / lineHeight);
     if (lines.length > maxLines) {
       lines = lines.slice(0, maxLines);
@@ -1170,30 +1195,57 @@
     let y = P + (S - P * 2 - footer - block) / 2;
     ctx.textBaseline = 'top';
     ctx.fillStyle = 'rgba(255,255,255,.8)';
-    ctx.font = `700 ${timeSize}px ${EXCERPT_FONT}`;
+    ctx.font = `${Math.min(900, wt + 100)} ${timeSize}px ${F}`;
     ctx.fillText(`[${fmt(m.position)}]`, P, y);
     y += timeSize + gap;
     ctx.fillStyle = '#fff';
-    ctx.font = `600 ${size}px ${EXCERPT_FONT}`;
+    ctx.font = `${wt} ${size}px ${F}`;
     for (const line of lines) { ctx.fillText(line, P, y); y += lineHeight; }
     ctx.fillStyle = 'rgba(255,255,255,.3)';
     ctx.fillRect(P, S - P - 74, 64, 3);
     ctx.fillStyle = 'rgba(255,255,255,.82)';
-    ctx.font = `500 34px ${EXCERPT_FONT}`;
+    ctx.font = `${Math.max(300, wt - 100)} 34px ${F}`;
     ctx.fillText(fitLine(ctx, m.title, W), P, S - P - 46);
   }
   // 배경은 앨범아트가 기본이고, 고른 이미지는 이번 내보내기에만 쓴다.
   let excerptMark = null, excerptArt = null, excerptImage = null;
-  const excerptFont = () => (systemFontLoaded ? prefs.excerptFont || 'system' : 'basic');
-  async function redrawExcerpt() {
-    await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, EXCERPT_FONTS[excerptFont()]);
-    const fonts = $('excerptFonts'); fonts.textContent = '';
-    for (const [key, name] of [['basic', '기본 글꼴'], ['system', '시스템 글꼴']]) {
-      const b = el('button', 'chip' + (excerptFont() === key ? ' on' : ''), name);
-      b.disabled = key === 'system' && !systemFontLoaded;
-      b.onclick = () => { prefs.excerptFont = key; savePrefs(); redrawExcerpt(); };
-      fonts.append(b);
+  // 예전(1.8까지)의 기본/시스템 선택(excerptFont)은 이어받지 않고 프리텐다드에서 시작한다.
+  function excerptFont() {
+    const k = prefs.exFont || 'pretendard';
+    if (k === 'system') return systemFontLoaded ? 'system' : 'pretendard';
+    return 'pretendard';
+  }
+  // < 값 > 로 넘기는 단계 조절. 끝에 닿으면 그쪽 버튼을 끈다.
+  function stepper(box, label, i, n, onStep) {
+    const [down, val, up] = box.children;
+    val.textContent = label;
+    down.disabled = i <= 0; up.disabled = i >= n - 1;
+    down.onclick = () => { if (i > 0) onStep(i - 1); };
+    up.onclick = () => { if (i < n - 1) onStep(i + 1); };
+  }
+  function chipRow(box, items, current, onPick) {
+    box.textContent = '';
+    for (const [label, value] of items) {
+      const b = el('button', 'chip' + (value === current ? ' on' : ''), label);
+      b.onclick = () => onPick(value);
+      box.append(b);
     }
+    return box;
+  }
+  async function redrawExcerpt() {
+    await loadPretendard();
+    await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, excerptStyle());
+    const cur = excerptFont();
+    const fonts = chipRow($('excerptFonts'), [
+      ['프리텐다드', 'pretendard'], ['시스템 글꼴', 'system'],
+    ], cur, v => {
+      prefs.exFont = v; savePrefs(); redrawExcerpt();
+    });
+    fonts.children[0].style.fontFamily = EXCERPT_FONTS.pretendard;
+    fonts.children[1].disabled = !systemFontLoaded;
+    const size = prefs.excerptSize || 3, wi = excerptWeightIndex();
+    stepper($('excerptSize'), String(size), size - 1, EXCERPT_SIZES.length, i => { prefs.excerptSize = i + 1; savePrefs(); redrawExcerpt(); });
+    stepper($('excerptWeight'), EXCERPT_WEIGHTS[wi][0], wi, EXCERPT_WEIGHTS.length, i => { prefs.excerptWeight = EXCERPT_WEIGHTS[i][1]; savePrefs(); redrawExcerpt(); });
     const bgs = $('excerptBgs'); bgs.textContent = '';
     const art = el('button', 'chip' + (excerptImage ? '' : ' on'), excerptArt ? '앨범아트' : '기본 배경');
     art.onclick = () => { setExcerptImage(null); redrawExcerpt(); };
@@ -1594,8 +1646,15 @@
       if (!$('sheet').hidden) renderSheet();
     }
     if (r.play && folder && !playing) B.play();
+    // 알림·퀵패널의 미디어 카드로 열었으면 재생 화면으로 간다.
+    if (r.player && folder) {
+      for (const id of ['excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses']) if (!$(id).hidden) closeBottom(id);
+      $('dialog').hidden = true;
+      show('player');
+    }
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && uiReady) takeWidget(); });
+  window.addEventListener('daaLaunch', () => { if (uiReady) takeWidget(); });
 
   function applyEq() {
     B.setEq(prefs.eqOn, prefs.eqGains).catch(() => {});
