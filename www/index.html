@@ -46,6 +46,16 @@
     <div id="rail" class="rail" hidden></div>
     <div id="railHint" class="railHint" hidden></div>
   </div>
+  <div id="histWrap" class="histWrap" hidden>
+    <div class="calHead">
+      <button id="calPrev" class="icon" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <h2 id="calTitle"></h2>
+      <button id="calNext" class="icon" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="m8.5 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+    <div class="calWeek" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+    <div id="calGrid" class="calGrid"></div>
+    <ul id="histList" class="list noRail"></ul>
+  </div>
   <div id="libEmpty" class="access" hidden>
     <p id="libEmptyText"></p>
     <button id="btnLibAccess" class="cta" hidden>음악 접근 허용</button>
@@ -84,7 +94,7 @@
     <div id="folderTime" class="folderTime">00:00 / 00:00</div>
   </div>
 
-  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l11-2V16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" fill="currentColor"/><circle cx="17.5" cy="16" r="2.5" fill="currentColor"/></svg><img id="art" alt="" hidden></div></div>
+  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z" fill="currentColor"/></svg><img id="art" alt="" hidden></div></div>
 
   <div class="titleRow">
     <div class="titleText">
@@ -146,6 +156,12 @@
       <button id="btnBackupShare" class="linkRow">전체 백업 파일 공유</button>
       <button id="btnImport" class="linkRow">백업 파일 들여오기</button>
       <p class="setNote">백업 파일이나 내보낸 텍스트 파일을 다시 가져올 수 있습니다. 같은 북마크는 중복으로 추가되지 않습니다.</p>
+    </div>
+
+    <h2 class="sec">재생 기록</h2>
+    <div class="panel">
+      <button id="btnClearLog" class="linkRow danger">재생 기록 모두 지우기</button>
+      <p class="setNote">라이브러리 &gt; 기록의 달력과 월말 정산이 비워집니다. 하루나 곡 하나만 지우려면 기록 탭에서 날짜를 눌러 주세요.</p>
     </div>
 
     <div class="secRow">
@@ -231,6 +247,20 @@
 </div>
 
 <!-- 이미지 발췌 -->
+<div id="recapMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="월말 정산 이미지">
+    <div class="infoHead">
+      <div class="text"><div class="name">월말 정산 이미지</div></div>
+      <button id="recapClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <canvas id="recapCanvas" width="1080" height="1920"></canvas>
+    <div class="exportActions">
+      <button id="recapSave" class="cta">저장하기</button>
+      <button id="recapShare" class="cta ghost">공유하기</button>
+    </div>
+  </div>
+</div>
+
 <div id="excerptMenu" class="dim bottom" hidden>
   <div class="infoPanel" role="dialog" aria-label="이미지로 내보내기">
     <div class="infoHead">
@@ -302,6 +332,7 @@
 <script src="licenses.js"></script>
 <script src="gestures.js"></script>
 <script src="libutil.js"></script>
+<script src="playlog.js"></script>
 <script src="bridge.js"></script>
 <script src="app.js"></script>
 </body>

@@ -261,6 +261,36 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .albumCard .tile > svg { width: 34%; height: 34%; }
 .albumCard .name { margin-top: 8px; font-size: 14px; font-weight: 600; }
 .albumCard .sub { margin-top: 2px; }
+/* 기록: 달마다 들은 앨범을 날짜 칸에 붙이고, 아래에 정산을 둔다. */
+.histWrap { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad); }
+.calHead { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+.calHead h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.calHead .icon:disabled { opacity: .25; }
+.calWeek, .calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.calWeek { margin: 4px 0 6px; font-size: 11px; color: var(--dim); text-align: center; }
+.calWeek span:first-child { color: var(--danger); }
+.calDay { position: relative; aspect-ratio: 1 / 1; border-radius: 10px; display: grid; place-items: center; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.calDay:disabled { opacity: 1; }
+.calDay.today { color: var(--fg); font-weight: 700; }
+.calDay.today::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--fg); pointer-events: none; }
+.calDay .art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; display: grid; place-items: center; background: var(--glass); color: var(--fg); }
+.calDay .art > svg { width: 42%; height: 42%; opacity: .6; }
+.calDay .art img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.calDay.has .num { position: absolute; left: 4px; top: 3px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.calDay.sel { box-shadow: 0 0 0 2.5px var(--highlight); z-index: 1; }
+.histWrap .list { overflow: visible; flex: none; margin-top: 6px; }
+.histSum { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 14px 6px !important; background: var(--glass); }
+.histSum div { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.histSum b { font-size: 17px; font-weight: 700; }
+.histSum span { font-size: 12px; color: var(--dim); }
+.histNone { justify-content: center; padding: 28px 10px !important; color: var(--dim); font-size: 14px; }
+.list .histHead { display: flex; align-items: baseline; justify-content: space-between; }
+.histHead .linkBtn { margin: 0; padding: 0; font-size: 12px; }
+#recapCanvas { display: block; height: min(58vh, 640px); max-width: 100%; aspect-ratio: 9 / 16; margin: 14px auto; border-radius: 12px; flex: none; }
+.list .histFoot { justify-content: center; padding: 18px 10px 10px; }
+.histFoot .linkBtn { margin: 0; color: var(--dim); }
+.linkRow.danger { color: var(--danger); }
+.list .rank { flex: none; width: 18px; text-align: center; font-size: 14px; font-weight: 700; color: var(--dim); font-variant-numeric: tabular-nums; }
 .rail { position: absolute; right: -14px; top: 10px; bottom: 6px; width: 24px; display: flex; flex-direction: column; justify-content: space-around; align-items: center; padding: 6px 0; border-radius: 12px; background: rgba(var(--ink),.1); font-size: 10px; color: var(--dim); touch-action: none; user-select: none; -webkit-user-select: none; }
 .railHint { position: absolute; right: 30px; top: 40%; width: 58px; height: 58px; display: grid; place-items: center; border-radius: 16px; background: rgba(0,0,0,.72); font-size: 26px; font-weight: 700; pointer-events: none; }
 .linkRow.gap { margin-top: 8px; }
