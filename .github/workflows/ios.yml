@@ -1,0 +1,162 @@
+# DIV AUDIO APP iOS 빌드 + 설치 페이지 배포.
+# 윈도우 PC에서는 iOS 앱을 빌드할 수 없어서 GitHub의 macOS 서버에서 빌드한다.
+# 1) 서명 안 된 .ipa를 만들어 GitHub Release에 올리고
+# 2) docs/ 설치 페이지 + .ipa + AltStore 소스를 GitHub Pages에 배포한다.
+# 아이폰 설치는 AltStore / SideStore / Sideloadly가 본인 Apple ID로 서명해서 한다.
+name: iOS build & install page
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - 'www/**'
+      - 'docs/**'
+      - 'pwa/**'
+      - 'store/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/ios.yml'
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      build: ${{ steps.ver.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Read version
+        id: ver
+        run: |
+          PBX=ios/App/App.xcodeproj/project.pbxproj
+          echo "version=$(grep -m1 'MARKETING_VERSION' $PBX | sed -E 's/.*= *([^;]+);/\1/')" >> "$GITHUB_OUTPUT"
+          echo "build=$(grep -m1 'CURRENT_PROJECT_VERSION' $PBX | sed -E 's/.*= *([^;]+);/\1/')" >> "$GITHUB_OUTPUT"
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Copy web assets into the iOS project
+        run: npx cap sync ios
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p out/Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app out/Payload/
+          cd out && zip -qry DIV_AUDIO_APP.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: out/DIV_AUDIO_APP.ipa
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ios-v${{ steps.ver.outputs.version }}-${{ github.run_number }}"
+          gh release create "$TAG" out/DIV_AUDIO_APP.ipa \
+            --title "DIV AUDIO APP iOS ${{ steps.ver.outputs.version }} (#${{ github.run_number }})" \
+            --notes "서명 안 된 iOS 빌드입니다. 설치 방법: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ipa/" \
+            --latest
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: ipa
+          path: site-ipa
+
+      # 사이트 맨 앞(/)은 아이폰 Safari에서 '홈 화면에 추가'로 설치하는 웹앱,
+      # /ipa/는 AltStore·Sideloadly용 IPA 설치 안내 페이지다.
+      - name: Assemble site
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          BUILD: ${{ needs.build.outputs.build }}
+          BASE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ipa
+        run: |
+          mkdir -p site/ipa
+          cp -R www/. site/
+          cp pwa/webbridge.js pwa/sw.js pwa/manifest.webmanifest site/
+          cp store/graphics/icon_512.png site/icon.png
+          cp store/privacy-policy.html site/privacy.html
+          sed -i "s/__BUILD__/${{ github.run_number }}/" site/sw.js
+          HEAD='<link rel="manifest" href="manifest.webmanifest">\n<meta name="theme-color" content="#000000">\n<meta name="apple-mobile-web-app-capable" content="yes">\n<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">\n<meta name="apple-mobile-web-app-title" content="DIV AUDIO">\n<link rel="apple-touch-icon" href="icon.png">\n<link rel="icon" href="icon.png">'
+          sed -i "s|</head>|$HEAD\n</head>|" site/index.html
+          sed -i 's|<script src="bridge.js"></script>|<script src="webbridge.js"></script>\n<script src="bridge.js"></script>|' site/index.html
+          grep -q 'webbridge.js' site/index.html && grep -q 'manifest.webmanifest' site/index.html
+
+          cp -R docs/. site/ipa/
+          cp site-ipa/DIV_AUDIO_APP.ipa site/ipa/
+          cp site/icon.png site/privacy.html site/ipa/
+          cd site/ipa
+          SIZE=$(stat -c%s DIV_AUDIO_APP.ipa)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > altstore.json <<EOF
+          {
+            "name": "DIV AUDIO APP",
+            "identifier": "com.snet.musicapk.source",
+            "apps": [{
+              "name": "DIV AUDIO APP",
+              "bundleIdentifier": "com.snet.musicapk",
+              "developerName": "DIV",
+              "localizedDescription": "기기에 저장된 음원과 압축 파일을 폴더째로 재생하는 오디오 플레이어",
+              "iconURL": "$BASE/icon.png",
+              "versions": [{
+                "version": "$VERSION",
+                "buildVersion": "$BUILD",
+                "date": "$DATE",
+                "size": $SIZE,
+                "downloadURL": "$BASE/DIV_AUDIO_APP.ipa",
+                "minOSVersion": "15.0"
+              }]
+            }]
+          }
+          EOF
+          sed -i "s/__VERSION__/$VERSION ($BUILD)/g; s/__DATE__/${DATE%T*}/g" index.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
