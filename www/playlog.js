@@ -15,6 +15,15 @@
     if (info.t) e.t = info.t;
   }
 
+  // 재생 서비스가 모아 둔 기록(e: { s, n, t, al, ar, p })을 그날 기록에 합친다. 태그 정보는 새 값으로 고친다.
+  function merge(month, day, uri, e) {
+    const d = month[day] || (month[day] = {});
+    const cur = d[uri] || (d[uri] = { t: e.t || '', al: e.al || '', ar: e.ar || '', p: e.p || '', s: 0, n: 0 });
+    cur.s += Number(e.s) || 0;
+    cur.n += Number(e.n) || 0;
+    for (const k of ['t', 'al', 'ar', 'p']) if (e[k]) cur[k] = e[k];
+  }
+
   const counted = day => Object.entries(day || {}).filter(([, e]) => e.s >= MIN_SEC).map(([uri, e]) => ({ uri, ...e }));
 
   // 앨범별로 모아 오래 들은 순으로. 앨범 대표 곡은 그 앨범에서 가장 오래 들은 곡이다.
@@ -68,7 +77,7 @@
     return m ? `${m}분` : '1분 미만';
   }
 
-  const api = { MIN_SEC, monthKey, dayKey, add, dayStats, monthStats, duration };
+  const api = { MIN_SEC, monthKey, dayKey, add, merge, dayStats, monthStats, duration };
   root.PlayLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -245,6 +245,55 @@ public class MusicPlayerPlugin extends Plugin {
         resolveAccess(call);
     }
 
+    /**
+     * 예전에 읽기 권한만 받고 연결한 폴더에 쓰기 권한을 다시 받는다.
+     * 같은 폴더를 다시 골라야 그 폴더의 파일 주소로 쓸 수 있다.
+     */
+    @PluginMethod
+    public void grantWrite(PluginCall call) {
+        String uri = call.getString("uri", "");
+        if (uri.startsWith(TreeBrowser.ZIP_PREFIX)) {
+            uri = uri.substring(TreeBrowser.ZIP_PREFIX.length());
+        }
+        Uri tree;
+        try {
+            Uri u = Uri.parse(uri);
+            tree = DocumentsContract.buildTreeDocumentUri(u.getAuthority(), DocumentsContract.getTreeDocumentId(u));
+        } catch (Exception e) {
+            call.reject("폴더를 찾지 못했습니다.");
+            return;
+        }
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+            .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+            .putExtra(DocumentsContract.EXTRA_INITIAL_URI, DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        call.getData().put("tree", tree.toString());
+        startActivityForResult(call, picker, "writePicked");
+    }
+
+    @ActivityCallback
+    private void writePicked(PluginCall call, ActivityResult result) {
+        JSObject out = new JSObject();
+        Intent data = result.getData();
+        String tree = call.getString("tree", "");
+        if (data == null || data.getData() == null) {
+            out.put("granted", false);
+            call.resolve(out);
+            return;
+        }
+        Uri picked = data.getData();
+        boolean same = picked.toString().equals(tree);
+        boolean write = (data.getFlags() & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
+        if (same && write) {
+            getContext().getContentResolver().takePersistableUriPermission(picked,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        }
+        out.put("granted", same && write);
+        out.put("other", !same);
+        call.resolve(out);
+    }
+
     @PluginMethod
     public void removeFolder(PluginCall call) {
         String tree = call.getString("tree");
@@ -580,6 +629,23 @@ public class MusicPlayerPlugin extends Plugin {
         }
     }
 
+    // ---- 재생 기록 ----
+
+    /** 재생 서비스가 모아 둔 들은 시간을 넘기고 비운다. 화면이 받아서 달력 기록에 합친다. */
+    @PluginMethod
+    public void takeListens(PluginCall call) {
+        main.post(() -> {
+            PlaybackService service = PlaybackService.instance;
+            JSObject out = new JSObject();
+            try {
+                out.put("days", ListenLog.get().take(getContext(), service == null ? null : service.player()));
+            } catch (Exception e) {
+                out.put("days", new JSObject());
+            }
+            call.resolve(out);
+        });
+    }
+
     // ---- 파일 관리 ----
 
     private interface FileTask {
@@ -592,7 +658,8 @@ public class MusicPlayerPlugin extends Plugin {
                 JSObject result = task.run();
                 call.resolve(result == null ? new JSObject() : result);
             } catch (Exception e) {
-                call.reject(e.getMessage() == null ? "작업을 마치지 못했습니다." : e.getMessage());
+                String message = e.getMessage() == null ? "작업을 마치지 못했습니다." : e.getMessage();
+                call.reject(message, FileOps.READ_ONLY.equals(message) ? "READ_ONLY" : null);
             }
         }).start();
     }

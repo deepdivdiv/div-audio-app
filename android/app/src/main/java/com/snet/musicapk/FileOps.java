@@ -50,7 +50,7 @@ final class FileOps {
         FieldKey.TRACK, FieldKey.DISC_NO, FieldKey.COMPOSER, FieldKey.LYRICIST, FieldKey.COMMENT
     };
     private static final String BAD_NAME = "[\\\\/:*?\"<>|]";
-    private static final String READ_ONLY = "이 폴더는 읽기 전용으로 연결되어 있습니다. 설정에서 연결을 해제하고 다시 연결해 주세요.";
+    static final String READ_ONLY = "이 폴더는 읽기 전용으로 연결되어 있습니다. 설정에서 연결을 해제하고 다시 연결해 주세요.";
     private static boolean configured;
 
     private FileOps() {}

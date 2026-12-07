@@ -331,6 +331,7 @@
   // ---- 파일 관리 (길게 누르기) ----
   // 안드로이드만 파일을 바꿀 수 있다. iOS·웹앱에서는 메뉴를 붙이지 않는다.
   const canManage = typeof B.deleteItem === 'function';
+  $('gestureManage').hidden = !canManage;
   const under = (child, parent) => !!child && !!parent && (child === parent || child.startsWith(parent + '/') || child.startsWith(parent + '%2F'));
   // 길게 누르면 handler를 부른다. 손가락이 움직이면 스크롤로 보고 취소한다.
   function onLongPress(li, handler) {
@@ -374,6 +375,18 @@
     renderBrowser();
   }
 
+  // 예전 버전에서 연결한 폴더는 읽기 권한만 있다. 그 자리에서 쓰기 권한을 다시 받고 한 번 더 해 본다.
+  async function writable(path, op) {
+    try { return await op(); } catch (e) {
+      if (e.code !== 'READ_ONLY' || !B.grantWrite) throw e;
+      const deny = text => Object.assign(new Error(text), { denied: true });
+      if (!confirm("이 폴더는 예전 버전에서 읽기 권한만 받아 연결되어 있어 파일을 바꿀 수 없습니다.\n\n다음 화면에서 같은 폴더가 열리면 아래의 '이 폴더 사용'을 누르고 '허용'을 눌러 주세요.")) throw deny('쓰기 권한이 없어 저장하지 않았습니다.');
+      const r = await B.grantWrite(path).catch(() => ({}));
+      if (!r.granted) throw deny(r.other ? '다른 폴더를 골랐습니다. 처음 연결한 폴더를 그대로 골라 주세요.' : '쓰기 권한을 받지 못했습니다.');
+      return await op();
+    }
+  }
+
   let menuItem = null;
   function openItemMenu(item) {
     menuItem = item;
@@ -407,7 +420,7 @@
     const what = item.kind === 'dir' ? `'${item.name}' 폴더와 그 안의 모든 파일` : `'${item.name}'`;
     if (!confirm(`${what}을(를) 삭제할까요?\n삭제한 파일은 되돌릴 수 없습니다.`)) return;
     try {
-      await B.deleteItem(item.path);
+      await writable(item.path, () => B.deleteItem(item.path));
     } catch (e) {
       alert(e.message || '삭제하지 못했습니다.');
       return;
@@ -446,7 +459,7 @@
     if (name.startsWith('.')) { nameError('점(.)으로 시작하면 숨김 파일이 되어 목록에서 보이지 않습니다.'); return; }
     let to;
     try {
-      to = await B.renameItem(item.path, name, item.kind === 'track');
+      to = await writable(item.path, () => B.renameItem(item.path, name, item.kind === 'track'));
     } catch (err) {
       nameError(err.message || '이름을 바꾸지 못했습니다.');
       return;
@@ -498,10 +511,34 @@
       box.append(l);
     }
   }
-  function showTagArt(url) {
+  // urls에 둘을 주면 반씩 나눠 보여 준다. null은 앨범아트 없음 칸이다.
+  function showTagArt(url, second) {
     const box = $('tagArtBox');
     box.textContent = '';
-    if (url) { const img = el('img'); img.alt = ''; img.src = url; box.append(img); } else box.innerHTML = ICONS.track;
+    const split = second !== undefined;
+    box.classList.toggle('split', split);
+    const cell = u => {
+      if (u) { const img = el('img'); img.alt = ''; img.src = u; return img; }
+      const d = el('div', 'noArt'); d.innerHTML = ICONS.track; return d;
+    };
+    if (split) box.append(cell(url), cell(second));
+    else if (url) box.append(cell(url));
+    else box.innerHTML = ICONS.track;
+  }
+  // 여러 곡을 고치면 지금 들어 있는 앨범아트를 훑어 본다. 같은 그림은 같은 작은 그림으로 나온다.
+  async function loadBatchArt(job) {
+    const n = job.tracks.length;
+    $('tagArtNote').textContent = '앨범아트 확인 중…';
+    const urls = await Promise.all(job.tracks.map(t => B.getThumb(t.uri, 360).catch(() => null)));
+    if (tagJob !== job || job.art || job.removeArt) return;
+    const have = urls.filter(Boolean), kinds = [...new Set(have)];
+    const tail = ' 넣은 그림은 모든 곡에 들어갑니다.';
+    $('tagArtRemove').hidden = !have.length;
+    if (!have.length) { showTagArt(null); $('tagArtNote').textContent = '앨범아트가 없습니다.' + tail; return; }
+    if (kinds.length === 1 && have.length === n) { showTagArt(kinds[0]); $('tagArtNote').textContent = '모든 곡에 같은 앨범아트가 있습니다.' + tail; return; }
+    if (kinds.length === 1) { showTagArt(kinds[0], null); $('tagArtNote').textContent = `${n}곡 중 ${have.length}곡에만 앨범아트가 있습니다.` + tail; return; }
+    showTagArt(kinds[0], kinds[1]);
+    $('tagArtNote').textContent = `곡마다 앨범아트가 다릅니다 (${kinds.length}종${have.length < n ? `, ${n - have.length}곡은 없음` : ''}).` + tail;
   }
   function tagError(text) { $('tagError').textContent = text; $('tagError').hidden = false; }
   async function editFolderTags(item) {
@@ -526,7 +563,7 @@
     $('tagSave').textContent = '저장';
     $('tagEditor').hidden = false;
     $('tagForm').querySelector('.tagBody').scrollTop = 0;
-    if (batch) return;
+    if (batch) { loadBatchArt(job); return; }
     try {
       const r = await B.readTags(tracks[0].uri);
       if (tagJob !== job) return;
@@ -597,9 +634,9 @@
     }
     const numbering = job.batch && $('tagNumber').checked, fromName = job.batch && $('tagFromName').checked;
     if (!Object.keys(fields).length && !job.art && !job.removeArt && !numbering && !fromName) { closeTagEditor(); return; }
-    // 스토어 버전은 파일을 통째로 다시 쓰므로 재생 중인 곡은 건드리지 않는다.
-    const cur = track();
-    if (storeMode && playing && cur && job.tracks.some(t => t.uri === cur.uri)) { tagError('재생 중인 곡이 들어 있습니다. 일시정지한 뒤 다시 저장해 주세요.'); return; }
+    // 파일을 다시 쓰는 동안 재생 중인 곡은 잠깐 멈췄다가, 저장한 뒤 같은 자리에서 다시 불러온다.
+    const cur = track(), touchesCur = !!cur && job.tracks.some(t => t.uri === cur.uri), resume = touchesCur && playing;
+    if (resume) await B.pause().catch(() => {});
     $('tagSave').disabled = true;
     const failed = [];
     for (let i = 0; i < job.tracks.length; i++) {
@@ -608,19 +645,23 @@
       if (fromName) f.title = t.title;
       if (job.batch) $('tagSave').textContent = `저장 중 ${i + 1}/${job.tracks.length}`;
       try {
-        await B.writeTags(t.uri, f, job.art, job.removeArt);
+        await writable(t.uri, () => B.writeTags(t.uri, f, job.art, job.removeArt));
       } catch (err) {
         failed.push(err.message || '저장하지 못했습니다.');
+        if (err.denied) { while (failed.length < job.tracks.length) failed.push(err.message); break; }
       }
       tagCache.delete(t.uri);
       for (const key of [...thumbCache.keys()]) if (key.startsWith(t.uri + '|')) thumbCache.delete(key);
     }
     $('tagSave').disabled = false;
     $('tagSave').textContent = '저장';
-    if (failed.length === job.tracks.length) { tagError(failed[0]); return; }
+    if (failed.length === job.tracks.length) { if (resume) B.play().catch(() => {}); tagError(failed[0]); return; }
     closeTagEditor();
     toast(failed.length ? `${job.tracks.length - failed.length}곡 저장, ${failed.length}곡 실패: ${failed[0]}` : '태그를 저장했습니다.');
-    if (cur && job.tracks.some(t => t.uri === cur.uri)) renderTrack();
+    if (touchesCur && folder) {
+      await B.setQueue(folder.tracks, index, position, resume, folder.path, folder.name).catch(() => {});
+      renderTrack();
+    }
     if (!$('folders').hidden && browsing && libTab === 'folder') renderBrowser();
   };
 
@@ -846,7 +887,28 @@
     }
     logDirty.clear();
   }
+  // 안드로이드는 재생 서비스가 센 기록을 가져와 합친다. 화면은 꺼져 있으면 재생 상태를 못 받아서 시간이 빠지기 때문이다.
+  const nativeLog = typeof B.takeListens === 'function';
+  let pulling = null;
+  function pullListens() {
+    if (!nativeLog || pulling) return pulling;
+    pulling = B.takeListens().then(r => {
+      let changed = false;
+      for (const [date, items] of Object.entries((r && r.days) || {})) {
+        const [y, m, d] = date.split('-');
+        const mk = `${y}-${m}`;
+        for (const [uri, e] of Object.entries(items)) { P.merge(monthData(mk), d, uri, e); changed = true; }
+        logDirty.add(mk);
+      }
+      flushLog();
+      if (changed && historyShown()) renderHistory();
+    }).catch(() => {}).finally(() => { pulling = null; });
+    return pulling;
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullListens(); });
+  setInterval(() => { if (!document.hidden && historyShown()) pullListens(); }, 30000);
   function logListen() {
+    if (nativeLog) return;
     const t = track(), now = Date.now();
     if (!t) return;
     if (t.uri !== rec.uri) {
@@ -882,6 +944,7 @@
   const historyShown = () => !$('histWrap').hidden && !$('folders').hidden;
   document.addEventListener('visibilitychange', () => { if (!document.hidden && historyShown()) renderHistory(); });
   function renderHistory() {
+    pullListens(); // 새 기록이 있으면 받은 뒤 다시 그린다.
     libraryVisible(true);
     for (const id of ['libBar', 'libWrap', 'libEmpty']) $(id).hidden = true;
     $('histWrap').hidden = false;
@@ -1258,8 +1321,42 @@
       dl.append(line);
     }
   }
+  // 자세히 보기에서 태그를 고칠 때 쓸 폴더. 라이브러리 묶음·ZIP은 한 폴더가 아니라서 곡 하나만 고친다.
+  const tagEditable = t => canManage && /^(\/|file:|content:\/\/com\.android\.externalstorage\.documents\/)/.test(t.uri);
+  function tagGroup(t) {
+    for (const g of [folder, browsing]) {
+      if (g && !g.zip && g.tracks && !String(g.path || '').startsWith('lib:') && g.tracks.some(x => x.uri === t.uri)) return g;
+    }
+    return null;
+  }
+  let infoTrack = null;
+  function editFromInfo() {
+    const t = infoTrack;
+    if (!t || !tagEditable(t)) return;
+    const g = tagGroup(t);
+    closeInfo();
+    if (!g || g.tracks.length < 2) { openTagEditor([t]); return; }
+    const tile = $('itemMenuTile');
+    tile.className = 'tile track';
+    tile.innerHTML = ICONS.track;
+    watchThumb(tile, t.uri);
+    $('itemMenuTitle').textContent = '태그 편집';
+    $('itemMenuSub').textContent = t.title;
+    const list = $('itemMenuList');
+    list.textContent = '';
+    const add = (label, fn) => { const b = el('button', '', label); b.onclick = () => { $('itemMenu').hidden = true; fn(); }; list.append(b); };
+    add('이 곡만 수정', () => openTagEditor([t]));
+    add(`폴더 전체 수정 (${g.tracks.length}곡)`, () => openTagEditor(g.tracks.slice(), g.name));
+    $('itemMenu').hidden = false;
+  }
+  $('infoEdit').onclick = editFromInfo;
+  $('infoTagsBox').onclick = () => { if (!$('infoEdit').hidden) editFromInfo(); };
+
   async function openInfo(t) {
     infoToken = t.uri;
+    infoTrack = t;
+    $('infoEdit').hidden = !tagEditable(t);
+    $('infoTagsBox').classList.toggle('editable', tagEditable(t));
     const tile = $('infoTile');
     tile.innerHTML = ICONS.track;
     $('infoTitle').textContent = t.title;
@@ -1378,7 +1475,7 @@
   };
   $('exportShare').onclick = () => { B.shareText(`${exportTitle()} 북마크`, exporting.text).catch(() => toast('공유하지 못했습니다.')); };
   // 아래쪽 창은 닫기 버튼, 바깥 터치로 닫는다.
-  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose']]) {
+  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose']]) {
     $(closeId).onclick = () => closeBottom(id);
     $(id).onclick = e => { if (e.target === $(id)) closeBottom(id); };
   }
@@ -1954,7 +2051,7 @@
     if (r.play && folder && !playing) B.play();
     // 알림·퀵패널의 미디어 카드로 열었으면 재생 화면으로 간다.
     if (r.player && folder) {
-      for (const id of ['excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses', 'itemMenu', 'tagEditor']) if (!$(id).hidden) closeBottom(id);
+      for (const id of ['excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses', 'itemMenu', 'tagEditor', 'speedMenu']) if (!$(id).hidden) closeBottom(id);
       $('dialog').hidden = $('nameDialog').hidden = true;
       show('player');
     }
@@ -2072,7 +2169,34 @@
   $('mini').onclick = () => show('player');
   $('miniPlay').onclick = e => { e.stopPropagation(); playing ? B.pause() : B.play(); };
   B.onZipBusy(() => { busyTimer = setTimeout(() => { $('busy').hidden = false; }, 250); });
-  $('btnSpeed').onclick = () => B.setSpeed(SPEEDS.find(x => x > speed + 0.001) || SPEEDS[0]);
+  // 배속 창: 슬라이더를 좌우로 끌어 0.05 단위로 조정, -/+ 버튼, 자주 쓰는 배속 버튼
+  const SPEED_PRESETS = [1, 1.5, 2];
+  const presetText = v => (Number.isInteger(v) ? v.toFixed(1) : String(v)) + 'x';
+  function setSpeedTo(v) {
+    v = roundSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, v)));
+    renderSpeedMenu(v);
+    $('btnSpeed').textContent = speedText(v);
+    $('btnSpeed').classList.toggle('on', v !== 1);
+    if (v !== speed) { speed = v; B.setSpeed(v); }
+  }
+  function renderSpeedMenu(v) {
+    if (v === undefined) v = speed;
+    const s = $('speedSlider');
+    s.value = v;
+    s.style.setProperty('--p', (v - SPEED_MIN) / (SPEED_MAX - SPEED_MIN) * 100 + '%');
+    $('speedValue').textContent = v.toFixed(2).replace(/0$/, '') + 'x';
+    for (const b of $('speedPresets').children) b.classList.toggle('on', Number(b.dataset.v) === v);
+  }
+  for (const v of SPEED_PRESETS) {
+    const b = el('button', 'chip', presetText(v));
+    b.dataset.v = v;
+    b.onclick = () => setSpeedTo(v);
+    $('speedPresets').append(b);
+  }
+  $('speedSlider').addEventListener('input', () => setSpeedTo(Number($('speedSlider').value)));
+  $('speedDown').onclick = () => setSpeedTo(speed - SPEED_STEP);
+  $('speedUp').onclick = () => setSpeedTo(speed + SPEED_STEP);
+  $('btnSpeed').onclick = () => { renderSpeedMenu(); $('speedMenu').hidden = false; };
   $('btnBack').onclick = () => toList();
   $('btnPlayAll').onclick = () => openFolder(sheetColl, undefined, undefined, true);
   $('btnFiles').onclick = () => openSheet('files');
@@ -2243,7 +2367,7 @@
   })();
 
   // 아래쪽 창은 위쪽을 잡고 내려서 닫는다.
-  for (const id of ['info', 'exportMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor']) {
+  for (const id of ['info', 'exportMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu']) {
     const panel = $(id).querySelector('.infoPanel');
     window.Gesture.drag(panel, {
       dirs: ['down'],
@@ -2280,6 +2404,7 @@
       speed = roundSpeed(s.speed);
       $('btnSpeed').textContent = speedText(speed);
       $('btnSpeed').classList.toggle('on', speed !== 1);
+      if (!$('speedMenu').hidden && document.activeElement !== $('speedSlider')) renderSpeedMenu();
     }
     duration = s.duration > 0 ? s.duration : (track() ? track().duration : 0);
     if (s.duration > 0 && track()) track().duration = s.duration;
@@ -2296,7 +2421,7 @@
   const nativeApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
   if (nativeApp) nativeApp.addListener('backButton', () => {
     if (!$('nameDialog').hidden) { $('nameDialog').hidden = true; return; }
-    const open = ['recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor'].find(id => !$(id).hidden);
+    const open = ['recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu'].find(id => !$(id).hidden);
     if (open) closeBottom(open);
     else if (!$('dialog').hidden) $('dialog').hidden = true;
     else if (!$('settings').hidden) closeSettings();
