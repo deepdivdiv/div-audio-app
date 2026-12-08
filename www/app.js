@@ -135,6 +135,11 @@
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    playlist: '<svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 12.5 21.5 16 15 19.5z" fill="currentColor"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    listAdd: '<svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    grip: '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
   const CHEVRON = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -212,7 +217,11 @@
     return b;
   }
   function closeSheet() {
-    if (sheetMode === 'coll') { show('folders'); return; }
+    if (sheetMode === 'coll') {
+      show('folders');
+      if (playlistsShown()) { const keep = $('libList').scrollTop; renderPlaylists(); $('libList').scrollTop = keep; }
+      return;
+    }
     if (sheetMode === 'favs') { if (browsing && libTab === 'folder') renderBrowser(); show('folders'); } else show('player');
   }
   function fmtSize(n) {
@@ -405,10 +414,11 @@
     };
     if (item.kind === 'track') {
       add('태그 편집', () => openTagEditor([item.track]));
-      if (browsing.tracks.length > 1) add(`이 폴더 전체 태그 편집 (${browsing.tracks.length}곡)`, () => openTagEditor(browsing.tracks.slice(), browsing.name));
+      if (browsing.tracks.length > 1) add(`이 폴더 전체 태그 편집 (트랙 ${browsing.tracks.length}개)`, () => openTagEditor(browsing.tracks.slice(), browsing.name));
+      add('재생목록에 추가', () => addToPlaylist([snapTrack(item.track, browsing)]));
       add('자세히 보기', () => openInfo(item.track));
     }
-    if (item.kind === 'dir') add('폴더 안 곡 태그 편집', () => editFolderTags(item));
+    if (item.kind === 'dir') add('폴더 안 트랙 태그 편집', () => editFolderTags(item));
     add('이름 바꾸기', () => openRename(item));
     add(item.kind === 'dir' ? '폴더 삭제' : '삭제', () => removeItem(item), true);
     $('itemMenu').hidden = false;
@@ -432,10 +442,14 @@
   }
 
   // ---- 이름 바꾸기 ----
-  let renaming = null;
+  let renaming = null, nameJob = null;
   function openRename(item) {
     if (blockedByPlayback(item)) return;
-    renaming = item;
+    renaming = item; nameJob = null;
+    $('nameTitle').textContent = '이름 바꾸기';
+    $('nameOk').textContent = '바꾸기';
+    $('nameFrom').hidden = false;
+    $('nameLabel').textContent = '새 이름';
     $('nameFrom').textContent = item.kind === 'track' ? item.name + ' (확장자는 그대로 둡니다)' : item.name;
     const input = $('nameInput');
     input.value = item.name;
@@ -446,6 +460,20 @@
     const dot = item.kind === 'zip' || item.kind === 'file' ? item.name.lastIndexOf('.') : -1;
     input.setSelectionRange(0, dot > 0 ? dot : item.name.length);
   }
+  // 파일이 아닌 이름(재생목록 등)을 받는다.
+  function askName(title, value, okText, onSave) {
+    renaming = null; nameJob = onSave;
+    $('nameTitle').textContent = title;
+    $('nameOk').textContent = okText;
+    $('nameFrom').hidden = true;
+    $('nameLabel').textContent = '이름';
+    const input = $('nameInput');
+    input.value = value;
+    $('nameError').hidden = true;
+    $('nameDialog').hidden = false;
+    input.focus();
+    input.select();
+  }
   function nameError(text) { $('nameError').textContent = text; $('nameError').hidden = false; }
   $('nameCancel').onclick = () => { $('nameDialog').hidden = true; };
   $('nameDialog').onclick = e => { if (e.target === $('nameDialog')) $('nameDialog').hidden = true; };
@@ -453,6 +481,14 @@
   $('nameForm').onsubmit = async e => {
     e.preventDefault();
     const item = renaming, name = $('nameInput').value.trim();
+    if (nameJob) {
+      if (!name) { nameError('이름을 입력해 주세요.'); return; }
+      const job = nameJob;
+      nameJob = null;
+      $('nameDialog').hidden = true;
+      job(name);
+      return;
+    }
     if (!item) return;
     if (!name || name === item.name) { $('nameDialog').hidden = true; return; }
     if (/[\\/:*?"<>|]/.test(name)) { nameError('이름에 \\ / : * ? " < > | 는 쓸 수 없습니다.'); return; }
@@ -498,7 +534,7 @@
     const box = $('tagFields');
     box.textContent = '';
     for (const [key, label, wide, multi] of TAG_FIELDS) {
-      if (batch && (key === 'title' || key === 'track')) continue; // 여러 곡은 아래 선택지로 채운다.
+      if (batch && (key === 'title' || key === 'track')) continue; // 여러 트랙은 아래 선택지로 채운다.
       const l = el('label', wide ? 'wide' : '', label);
       const input = el(multi ? 'textarea' : 'input');
       if (multi) input.rows = 2;
@@ -532,13 +568,13 @@
     const urls = await Promise.all(job.tracks.map(t => B.getThumb(t.uri, 360).catch(() => null)));
     if (tagJob !== job || job.art || job.removeArt) return;
     const have = urls.filter(Boolean), kinds = [...new Set(have)];
-    const tail = ' 넣은 그림은 모든 곡에 들어갑니다.';
+    const tail = ' 넣은 그림은 모든 트랙에 들어갑니다.';
     $('tagArtRemove').hidden = !have.length;
     if (!have.length) { showTagArt(null); $('tagArtNote').textContent = '앨범아트가 없습니다.' + tail; return; }
-    if (kinds.length === 1 && have.length === n) { showTagArt(kinds[0]); $('tagArtNote').textContent = '모든 곡에 같은 앨범아트가 있습니다.' + tail; return; }
-    if (kinds.length === 1) { showTagArt(kinds[0], null); $('tagArtNote').textContent = `${n}곡 중 ${have.length}곡에만 앨범아트가 있습니다.` + tail; return; }
+    if (kinds.length === 1 && have.length === n) { showTagArt(kinds[0]); $('tagArtNote').textContent = '모든 트랙에 같은 앨범아트가 있습니다.' + tail; return; }
+    if (kinds.length === 1) { showTagArt(kinds[0], null); $('tagArtNote').textContent = `트랙 ${n}개 중 ${have.length}개에만 앨범아트가 있습니다.` + tail; return; }
     showTagArt(kinds[0], kinds[1]);
-    $('tagArtNote').textContent = `곡마다 앨범아트가 다릅니다 (${kinds.length}종${have.length < n ? `, ${n - have.length}곡은 없음` : ''}).` + tail;
+    $('tagArtNote').textContent = `트랙마다 앨범아트가 다릅니다 (${kinds.length}종${have.length < n ? `, ${n - have.length}개는 없음` : ''}).` + tail;
   }
   function tagError(text) { $('tagError').textContent = text; $('tagError').hidden = false; }
   async function editFolderTags(item) {
@@ -551,12 +587,12 @@
     const batch = tracks.length > 1;
     const job = tagJob = { tracks, batch, original: {}, art: null, artUrl: null, removeArt: false };
     buildTagFields(batch);
-    $('tagTitle').textContent = batch ? '여러 곡 태그 편집' : '태그 편집';
-    $('tagSub').textContent = batch ? `${folderName} · ${tracks.length}곡` : tracks[0].title;
+    $('tagTitle').textContent = batch ? '여러 트랙 태그 편집' : '태그 편집';
+    $('tagSub').textContent = batch ? `${folderName} · 트랙 ${tracks.length}개` : tracks[0].title;
     $('tagBatch').hidden = !batch;
     $('tagNumber').checked = $('tagFromName').checked = false;
     $('tagError').hidden = true;
-    $('tagArtNote').textContent = batch ? '넣은 그림은 모든 곡에 들어갑니다.' : '';
+    $('tagArtNote').textContent = batch ? '넣은 그림은 모든 트랙에 들어갑니다.' : '';
     $('tagArtRemove').hidden = false;
     showTagArt(null);
     $('tagSave').disabled = !batch;
@@ -618,7 +654,7 @@
     if (!tagJob) return;
     tagJob.art = null; tagJob.removeArt = true;
     showTagArt(null);
-    $('tagArtNote').textContent = tagJob.batch ? '저장하면 모든 곡의 앨범아트를 지웁니다.' : '저장하면 앨범아트를 지웁니다.';
+    $('tagArtNote').textContent = tagJob.batch ? '저장하면 모든 트랙의 앨범아트를 지웁니다.' : '저장하면 앨범아트를 지웁니다.';
   };
   $('tagForm').onsubmit = async e => {
     e.preventDefault();
@@ -657,7 +693,7 @@
     $('tagSave').textContent = '저장';
     if (failed.length === job.tracks.length) { if (resume) B.play().catch(() => {}); tagError(failed[0]); return; }
     closeTagEditor();
-    toast(failed.length ? `${job.tracks.length - failed.length}곡 저장, ${failed.length}곡 실패: ${failed[0]}` : '태그를 저장했습니다.');
+    toast(failed.length ? `트랙 ${job.tracks.length - failed.length}개 저장, ${failed.length}개 실패: ${failed[0]}` : '태그를 저장했습니다.');
     if (touchesCur && folder) {
       await B.setQueue(folder.tracks, index, position, resume, folder.path, folder.name).catch(() => {});
       renderTrack();
@@ -701,13 +737,14 @@
     if (folder && folder.path === r.path) { B.skipTo(i, pos); B.play(); show('player'); }
     else openFolder(r, i, pos, true);
   }
-  // ---- 라이브러리: 곡, 앨범, 아티스트, 장르 ----
+  // ---- 라이브러리: 트랙, 앨범, 아티스트, 재생목록 ----
   const L = window.LibUtil;
-  const TABS = [['history', '기록'], ['folder', '폴더'], ['songs', '곡'], ['albums', '앨범'], ['artists', '아티스트'], ['genres', '장르']];
-  const SORT_NAMES = { name: '이름순', added: '최근 추가순', year: '발매순', count: '곡 많은순' };
-  const SORT_ORDER = { songs: ['name', 'added'], albums: ['name', 'added', 'year'], artists: ['name', 'count'], genres: ['name', 'count'] };
+  const TABS = [['history', '기록'], ['folder', '폴더'], ['songs', '트랙'], ['albums', '앨범'], ['artists', '아티스트'], ['playlists', '재생목록']];
+  const SORT_NAMES = { name: '이름순', added: '최근 추가순', year: '발매순', count: '트랙 많은순' };
+  const SORT_ORDER = { songs: ['name', 'added'], albums: ['name', 'added', 'year'], artists: ['name', 'count'] };
   const CHUNK = 120;
   let libTab = load('libTab', 'folder');
+  if (!TABS.some(t => t[0] === libTab)) libTab = 'playlists'; // 장르 탭은 재생목록으로 바뀌었다.
   let library = null, libDenied = false, libItems = [], libShown = 0, libRender = null, libQuery = '';
 
   async function loadLibrary() {
@@ -753,15 +790,16 @@
   function makeCollection(kind, item) {
     return { path: `lib:${kind}:${item.key}`, name: item.name, tracks: item.tracks, virtual: true, tab: kind + 's', crumbs: [{ name: item.name }] };
   }
-  const songCollection = list => ({ path: 'lib:songs', name: '곡', tracks: list, virtual: true, tab: 'songs', crumbs: [{ name: '곡' }] });
+  const songCollection = list => ({ path: 'lib:songs', name: '트랙', tracks: list, virtual: true, tab: 'songs', crumbs: [{ name: '트랙' }] });
   async function collectionByPath(path) {
+    if (path.startsWith('pl:')) { const p = playlists().find(x => plPath(x.id) === path); return p && p.tracks.length ? playlistCollection(p) : null; }
     const tracks = await loadLibrary();
     if (!tracks) return null;
     if (path === 'lib:songs') return songCollection(L.songs(tracks, sortOf('songs')));
     const m = path.match(/^lib:(album|artist|genre):(.*)$/);
     if (!m) return null;
     const list = m[1] === 'album' ? L.albums(tracks) : L.collection(tracks, m[1]);
-    const item = list.find(x => x.key === m[2]);
+    const item = list.find(x => x.key === m[2]) || (m[1] === 'album' && !m[2].includes('') ? list.find(x => x.key.startsWith(m[2] + '')) : null);
     return item ? makeCollection(m[1], item) : null;
   }
   function songRow(t, i, coll) {
@@ -775,13 +813,13 @@
     const tile = el('span', 'tile track');
     tile.innerHTML = ICONS.track;
     watchThumb(tile, a.tracks[0].uri, 360);
-    b.append(tile, el('div', 'name ellipsis', a.name), el('div', 'sub ellipsis', `${a.artist} · 곡 ${a.tracks.length}개`));
+    b.append(tile, el('div', 'name ellipsis', a.name), el('div', 'sub ellipsis', `${a.artist} · 트랙 ${a.tracks.length}개`));
     b.onclick = () => openCollection(makeCollection('album', a));
     li.append(b);
     return li;
   }
   function groupRow(kind, g) {
-    return row({ tile: 'track', thumb: g.tracks[0].uri, name: g.name, sub: `앨범 ${g.albumCount}개 · 곡 ${g.tracks.length}개`, onTap: () => openCollection(makeCollection(kind, g)) });
+    return row({ tile: 'track', thumb: g.tracks[0].uri, name: g.name, sub: `앨범 ${g.albumCount}개 · 트랙 ${g.tracks.length}개`, onTap: () => openCollection(makeCollection(kind, g)) });
   }
   function showLibMessage(text, withButton) {
     $('libWrap').hidden = $('libBar').hidden = true;
@@ -797,6 +835,7 @@
   }
   async function renderLibrary() {
     if (libTab === 'history') { renderHistory(); return; }
+    if (libTab === 'playlists') { renderPlaylists(); return; }
     libraryVisible(true);
     show('folders');
     const tracks = await loadLibrary();
@@ -807,7 +846,7 @@
     const ul = $('libList'), tab = libTab, sort = sortOf(tab);
     ul.textContent = ''; ul.scrollTop = 0; libShown = 0;
     ul.className = 'list' + (tab === 'albums' ? ' grid' : '');
-    let unit = '곡';
+    let unit = '트랙';
     if (tab === 'songs') {
       libItems = L.songs(tracks, sort);
       const coll = songCollection(libItems);
@@ -815,10 +854,8 @@
     } else if (tab === 'albums') {
       libItems = L.albums(tracks, sort); unit = '앨범'; libRender = albumCard;
     } else {
-      const kind = tab === 'artists' ? 'artist' : 'genre';
-      libItems = L.collection(tracks, kind, sort);
-      unit = tab === 'artists' ? '아티스트' : '장르';
-      libRender = g => groupRow(kind, g);
+      libItems = L.collection(tracks, 'artist', sort); unit = '아티스트';
+      libRender = g => groupRow('artist', g);
     }
     $('libCount').textContent = `${unit} ${libItems.length}개`;
     $('libSort').hidden = false;
@@ -871,6 +908,249 @@
     sheetColl = coll; sheetMode = 'coll';
     renderSheet();
     show('sheet');
+  }
+
+  // ---- 재생목록 ----
+  // 저장 형식: 'playlists' = [{ id, name, tracks: [트랙 정보] }]. 폴더·ZIP·라이브러리 트랙을 섞어 담을 수 있다.
+  const playlists = () => load('playlists', []);
+  const plPath = id => 'pl:' + id;
+  function playlistCollection(p) {
+    return { path: plPath(p.id), name: p.name, tracks: p.tracks, virtual: true, tab: 'playlists', playlist: p.id, crumbs: [{ name: p.name }] };
+  }
+  const plTotal = p => p.tracks.reduce((a, t) => a + (t.duration || 0), 0);
+  // 재생목록에 넣을 트랙 정보. 북마크가 폴더를 찾을 수 있게 원래 폴더 경로를 dir에 남긴다.
+  function snapTrack(t, from) {
+    const dir = t.dir || (from && !from.virtual ? from.path : '');
+    return { uri: t.uri, title: t.title, tag: t.tag || '', artist: t.artist || '', album: t.album || '', duration: t.duration || 0, dir };
+  }
+  const sourceOf = t => [folder, browsing, sheetColl].find(g => g && !g.virtual && g.tracks && g.tracks.some(x => x.uri === t.uri)) || null;
+
+  function renderPlaylists() {
+    libraryVisible(true);
+    show('folders');
+    $('libEmpty').hidden = true;
+    $('libWrap').hidden = $('libBar').hidden = false;
+    $('rail').hidden = true;
+    $('libSort').hidden = true;
+    const ul = $('libList'), list = playlists();
+    ul.className = 'list noRail'; ul.textContent = ''; ul.scrollTop = 0;
+    libItems = []; libShown = 0;
+    $('libCount').textContent = `재생목록 ${list.length}개`;
+    const add = row({ tile: 'plus', name: '새 재생목록', onTap: () => createPlaylist(p => { renderPlaylists(); const c = playlistCollection(p); openCollection(c); openPicker(c); }) });
+    add.classList.add('newRow');
+    ul.append(add);
+    for (const p of list) {
+      const li = row({ tile: 'playlist', thumb: p.tracks.length ? p.tracks[0].uri : null, name: p.name, sub: `트랙 ${p.tracks.length}개 · ${fmt(plTotal(p))}`, onTap: () => openCollection(playlistCollection(p)) });
+      li.append(action('more', '재생목록 메뉴', () => openPlaylistMenu(p)));
+      if (folder && folder.path === plPath(p.id)) li.classList.add('on');
+      ul.append(li);
+    }
+    if (!list.length) ul.append(el('li', 'histNone', '아직 재생목록이 없습니다.'));
+  }
+  const playlistsShown = () => libTab === 'playlists' && !libQuery && !$('folders').hidden && !$('libWrap').hidden;
+
+  function createPlaylist(then) {
+    askName('새 재생목록', '', '만들기', name => {
+      const p = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, tracks: [] };
+      save('playlists', [...playlists(), p]);
+      if (then) then(p);
+    });
+  }
+  // 재생목록 하나를 고친다. 지금 재생 중인 목록이면 재생 대기열도 맞춘다.
+  function updatePlaylist(id, change) {
+    const list = playlists(), p = list.find(x => x.id === id);
+    if (!p) return null;
+    change(p);
+    save('playlists', list);
+    syncPlaying(p);
+    if (sheetMode === 'coll' && sheetColl && sheetColl.playlist === id) sheetColl = playlistCollection(p);
+    return p;
+  }
+  function syncPlaying(p) {
+    if (!folder || folder.path !== plPath(p.id) || !p.tracks.length) return;
+    const cur = track();
+    let i = cur ? p.tracks.findIndex(t => t.uri === cur.uri) : -1;
+    const keep = i >= 0;
+    if (!keep) { i = Math.min(index, p.tracks.length - 1); position = 0; }
+    folder = playlistCollection(p);
+    index = i;
+    duration = p.tracks[i].duration;
+    B.setQueue(folder.tracks, i, position, playing, folder.path, folder.name);
+    renderTrack(); renderProgress();
+  }
+  function openPlaylistMenu(p) {
+    menuSheet({ tile: 'playlist', thumb: p.tracks.length ? p.tracks[0].uri : null, title: p.name, sub: `트랙 ${p.tracks.length}개 · ${fmt(plTotal(p))}` }, [
+      ['이름 바꾸기', () => askName('재생목록 이름 바꾸기', p.name, '바꾸기', name => {
+        updatePlaylist(p.id, x => { x.name = name; });
+        if (folder && folder.path === plPath(p.id)) { folder.name = name; renderTrack(); renderMini(); }
+        refreshPlaylistViews();
+      })],
+      ['삭제', () => {
+        if (!confirm(`'${p.name}' 재생목록을 삭제할까요?\n트랙 파일은 지워지지 않습니다.`)) return;
+        const before = playlists();
+        save('playlists', before.filter(x => x.id !== p.id));
+        if (sheetMode === 'coll' && sheetColl && sheetColl.playlist === p.id) closeSheet();
+        refreshPlaylistViews();
+        toast('재생목록을 삭제했습니다.', '되돌리기', () => { save('playlists', before); refreshPlaylistViews(); });
+      }, true],
+    ]);
+  }
+  function refreshPlaylistViews() {
+    if (playlistsShown()) renderPlaylists();
+    if (!$('sheet').hidden && sheetMode === 'coll' && sheetColl && sheetColl.playlist) renderSheet();
+  }
+  // 트랙을 재생목록에 넣는다. 이미 들어 있는 트랙은 다시 넣지 않는다.
+  function addToPlaylist(tracks) {
+    const put = p => {
+      let added = 0;
+      updatePlaylist(p.id, x => {
+        for (const t of tracks) if (!x.tracks.some(y => y.uri === t.uri)) { x.tracks.push(t); added++; }
+      });
+      refreshPlaylistViews();
+      toast(added ? `'${p.name}'에 트랙 ${added}개를 추가했습니다.` : `이미 '${p.name}'에 들어 있습니다.`);
+    };
+    const list = playlists();
+    const items = list.map(p => [`${p.name} (${p.tracks.length})`, () => put(p)]);
+    items.push(['+ 새 재생목록 만들기', () => createPlaylist(put)]);
+    menuSheet({ tile: 'playlist', title: '재생목록에 추가', sub: tracks.length > 1 ? `트랙 ${tracks.length}개` : tracks[0].title }, items);
+  }
+  function removeFromPlaylist(c, i) {
+    const before = c.tracks.slice(), t = before[i];
+    updatePlaylist(c.playlist, x => { x.tracks.splice(i, 1); });
+    refreshPlaylistViews();
+    toast(`'${L.shownName(t)}'를 뺐습니다.`, '되돌리기', () => { updatePlaylist(c.playlist, x => { x.tracks = before; }); refreshPlaylistViews(); });
+  }
+  // 손잡이를 끌어 순서를 바꾼다. 끄는 동안 다른 줄은 비켜 준다.
+  function sortable(li, grip, c) {
+    grip.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const ul = $('sheetList'), rows = [...ul.querySelectorAll('li.plRow')], from = rows.indexOf(li);
+      const step = li.getBoundingClientRect().height + 2, startY = e.clientY, startScroll = ul.scrollTop;
+      let to = from, raf = 0, lastY = e.clientY;
+      grip.setPointerCapture(e.pointerId);
+      li.classList.add('dragging');
+      const layout = () => {
+        const dy = lastY - startY + ul.scrollTop - startScroll;
+        to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+        li.style.transform = `translateY(${dy}px)`;
+        rows.forEach((r, k) => {
+          if (r === li) return;
+          r.style.transform = from < k && k <= to ? `translateY(${-step}px)` : to <= k && k < from ? `translateY(${step}px)` : '';
+        });
+      };
+      // 목록 위아래 끝에 가까우면 저절로 스크롤한다.
+      const edge = () => {
+        const r = ul.getBoundingClientRect();
+        const v = lastY < r.top + 48 ? -10 : lastY > r.bottom - 48 ? 10 : 0;
+        if (v) { ul.scrollTop += v; layout(); }
+        raf = requestAnimationFrame(edge);
+      };
+      raf = requestAnimationFrame(edge);
+      const move = ev => { lastY = ev.clientY; layout(); };
+      const end = () => {
+        cancelAnimationFrame(raf);
+        grip.removeEventListener('pointermove', move);
+        grip.removeEventListener('pointerup', end);
+        grip.removeEventListener('pointercancel', end);
+        li.classList.remove('dragging');
+        for (const r of rows) r.style.transform = '';
+        if (to !== from) {
+          updatePlaylist(c.playlist, x => { const [t] = x.tracks.splice(from, 1); x.tracks.splice(to, 0, t); });
+          const keep = ul.scrollTop;
+          renderSheet();
+          ul.scrollTop = keep;
+        }
+      };
+      grip.addEventListener('pointermove', move);
+      grip.addEventListener('pointerup', end);
+      grip.addEventListener('pointercancel', end);
+    });
+  }
+  // ---- 재생목록 안에서 찾아 넣기 ----
+  // 폰의 음악 라이브러리에서 찾는다. 누르면 넣고, 한 번 더 누르면 뺀다. 앨범은 통째로 넣는다.
+  let pickFor = null, pickTimer = 0;
+  async function openPicker(c) {
+    pickFor = c.playlist;
+    $('pickInput').value = '';
+    $('pickMenu').hidden = false;
+    renderPicker();
+    $('pickInput').focus();
+    await loadLibrary();
+    if (pickFor === c.playlist) renderPicker();
+  }
+  function closePicker() {
+    pickFor = null;
+    $('pickInput').blur();
+    $('pickMenu').hidden = true;
+    refreshPlaylistViews();
+  }
+  BOTTOM_SHEETS.pickMenu = closePicker;
+  $('pickInput').oninput = () => { clearTimeout(pickTimer); pickTimer = setTimeout(renderPicker, 150); };
+  const pickPlaylist = () => playlists().find(x => x.id === pickFor);
+  function pickNote(text) { $('pickList').append(el('li', 'histNone', text)); }
+  function renderPicker() {
+    const p = pickPlaylist(), ul = $('pickList');
+    ul.textContent = '';
+    if (!p) return;
+    $('pickSub').textContent = `${p.name} · 트랙 ${p.tracks.length}개`;
+    const q = $('pickInput').value.trim();
+    if (!library) { pickNote(libDenied ? '음악 접근을 허용해야 검색할 수 있습니다.' : '불러오는 중…'); return; }
+    if (!q) { pickNote('검색어를 입력하세요.'); return; }
+    const found = L.search(library, q);
+    if (!found.songs.length && !found.albums.length) { pickNote(`'${q}' 결과가 없습니다.`); return; }
+    const have = new Set(p.tracks.map(t => t.uri));
+    if (found.albums.length) {
+      ul.append(el('li', 'secTitle', `앨범 ${found.albums.length}`));
+      for (const a of found.albums.slice(0, 10)) {
+        const all = () => a.tracks.every(t => have.has(t.uri));
+        const li = row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 트랙 ${a.tracks.length}개 전체 넣기`, onTap: () => {
+          if (all()) { toast('이 앨범의 트랙은 모두 들어 있습니다.'); return; }
+          updatePlaylist(p.id, x => { for (const t of a.tracks) if (!x.tracks.some(y => y.uri === t.uri)) x.tracks.push(snapTrack(t)); });
+          toast(`'${a.name}' 트랙 ${a.tracks.length}개를 넣었습니다.`);
+          renderPicker();
+        } });
+        li.append(action(all() ? 'check' : 'plus', '앨범 전체 넣기', () => li.querySelector('.main').click()));
+        if (all()) li.lastChild.classList.add('added');
+        ul.append(li);
+      }
+    }
+    if (found.songs.length) {
+      ul.append(el('li', 'secTitle', `트랙 ${found.songs.length}`));
+      for (const t of found.songs.slice(0, 200)) {
+        let btn = null;
+        const mark = on => { btn.innerHTML = ICONS[on ? 'check' : 'plus']; btn.classList.toggle('added', on); };
+        const toggle = () => {
+          const on = !playlists().find(x => x.id === p.id).tracks.some(y => y.uri === t.uri);
+          updatePlaylist(p.id, x => { if (on) x.tracks.push(snapTrack(t)); else x.tracks = x.tracks.filter(y => y.uri !== t.uri); });
+          mark(on);
+          $('pickSub').textContent = `${p.name} · 트랙 ${pickPlaylist().tracks.length}개`;
+        };
+        const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.album)} · ${fmt(t.duration)}`, onTap: toggle });
+        btn = action('plus', '넣기/빼기', toggle);
+        li.append(btn);
+        mark(have.has(t.uri));
+        ul.append(li);
+      }
+    }
+  }
+
+  // 아래에서 올라오는 선택 메뉴. items: [[글자, 할 일, 빨간 글씨]]
+  function menuSheet(head, items) {
+    const tile = $('itemMenuTile');
+    tile.className = 'tile ' + head.tile;
+    tile.innerHTML = ICONS[head.tile];
+    if (head.thumb) watchThumb(tile, head.thumb);
+    $('itemMenuTitle').textContent = head.title;
+    $('itemMenuSub').textContent = head.sub || '';
+    const list = $('itemMenuList');
+    list.textContent = '';
+    for (const [label, fn, danger] of items) {
+      const b = el('button', danger ? 'danger' : '', label);
+      b.onclick = () => { $('itemMenu').hidden = true; fn(); };
+      list.append(b);
+    }
+    $('itemMenu').hidden = false;
   }
 
   // ---- 재생 기록 ----
@@ -968,7 +1248,7 @@
         art.innerHTML = ICONS.track;
         watchThumb(art, day.cover.uri, 160);
         b.append(art);
-        b.setAttribute('aria-label', `${m + 1}월 ${d}일, ${day.cover.name || '앨범 없음'} 등 ${day.tracks.length}곡 들음`);
+        b.setAttribute('aria-label', `${m + 1}월 ${d}일, ${day.tracks[0].t || '제목 없음'} 등 트랙 ${day.tracks.length}개 들음`);
         b.onclick = () => { histDay = histDay === dd ? null : dd; renderHistList(monthNow()); };
       } else b.disabled = true;
       b.append(el('span', 'num', String(d)));
@@ -988,7 +1268,7 @@
       const mk = histKey(), dd = histDay, date = `${m}월 ${Number(dd)}일`;
       for (const e of day.tracks) {
         const li = logRow(e, `${L.label(e.al)} · ${P.duration(e.s)}`);
-        li.append(action('trash', '이 곡 기록 지우기', () => eraseLog(() => {
+        li.append(action('trash', '이 트랙 기록 지우기', () => eraseLog(() => {
           const d = monthData(mk)[dd];
           delete d[e.uri];
           if (!Object.keys(d).length) delete monthData(mk)[dd];
@@ -999,24 +1279,39 @@
       histFoot(`${date} 기록 지우기`, () => eraseLog(() => { delete monthData(mk)[dd]; logDirty.add(mk); }, `${date} 기록을 지웠습니다.`));
       return;
     }
+    // 연말 정산 기간에만 이번 달 화면 위에 작은 배너로 다시 보여 준다.
+    const ry = histKey() === P.monthKey(new Date()) && seasonYear(), ys = ry && yearNow(ry);
+    if (ys && ys.dayCount) {
+      const li = el('li', 'yearBanner'), b = el('button');
+      const t = el('span', 'trophy'); t.innerHTML = TROPHY;
+      const tx = el('span', 'txt'); tx.append(el('small', '', `${ry} 연말 정산`), el('b', '', 'YEAR-END AWARDS'));
+      b.append(t, tx, el('span', 'go', '보기'));
+      b.onclick = () => openRecap(yearNow(ry), ry, null);
+      li.append(b);
+      ul.append(li);
+    }
     if (!st.dayCount) { ul.append(el('li', 'histNone', '이 달에는 들은 기록이 없습니다.')); return; }
     const head = el('li', 'secTitle histHead');
     const share = el('button', 'linkBtn', '이미지로 저장·공유');
-    share.onclick = () => openRecap(monthNow());
+    share.onclick = () => openRecap(monthNow(), histMonth.getFullYear(), histMonth.getMonth());
     head.append(el('span', '', `${m}월 정산`), share);
     ul.append(head);
     const card = el('li', 'histSum');
-    for (const [v, k] of [[P.duration(st.seconds), '들은 시간'], [`${st.dayCount}일`, '들은 날'], [`${st.songs.length}곡`, '들은 곡']]) {
+    for (const [v, k] of [[P.duration(st.seconds), '들은 시간'], [`${st.dayCount}일`, '들은 날'], [`${st.songs.length}개`, '들은 트랙']]) {
       const c = el('div'); c.append(el('b', '', v), el('span', '', k)); card.append(c);
     }
     ul.append(card);
-    section('많이 들은 앨범');
-    for (const a of st.albums.slice(0, 5)) {
-      ul.append(logRow({ uri: a.uri, t: L.label(a.name), p: (st.songs.find(s => s.uri === a.uri) || {}).p }, `${a.artist || L.label('')} · ${P.duration(a.s)}`));
-    }
-    section('많이 들은 곡');
+    section('많이 들은 트랙');
     st.songs.slice(0, 10).forEach((e, i) => {
       const li = logRow(e, `${e.n}회 · ${P.duration(e.s)} · ${L.label(e.al)}`);
+      li.querySelector('.tile').before(el('span', 'rank', String(i + 1)));
+      ul.append(li);
+    });
+    // 많이 들은 날을 누르면 그날 들은 트랙 목록을 연다.
+    section('많이 들은 날');
+    topDays(st).slice(0, 5).forEach(([dd, day], i) => {
+      const w = WEEK[new Date(histMonth.getFullYear(), m - 1, Number(dd)).getDay()];
+      const li = row({ tile: 'track', thumb: day.tracks[0].uri, name: `${m}월 ${Number(dd)}일 (${w})`, sub: `${P.duration(day.seconds)} · 트랙 ${day.tracks.length}개`, onTap: () => { histDay = dd; renderHistList(monthNow()); $('histWrap').scrollTop = 0; } });
       li.querySelector('.tile').before(el('span', 'rank', String(i + 1)));
       ul.append(li);
     });
@@ -1025,6 +1320,36 @@
       if (!confirm(`${m}월에 들은 기록을 모두 지울까요?`)) return;
       eraseLog(() => { logMonths[mk] = {}; logDirty.add(mk); }, `${m}월 기록을 지웠습니다.`);
     });
+  }
+  const topDays = st => Object.entries(st.days).sort((a, b) => b[1].seconds - a[1].seconds);
+  // 한 해 기록. 없는 달은 만들지 않고 건너뛴다.
+  function yearNow(y) {
+    const months = {};
+    for (let i = 1; i <= 12; i++) {
+      const mm = String(i).padStart(2, '0'), mk = `${y}-${mm}`;
+      if (logMonths[mk] || localStorage.getItem('hist:' + mk)) months[mm] = monthData(mk);
+    }
+    return P.yearStats(months);
+  }
+  // 연말 정산은 한 해를 마무리할 때 이벤트로 뜬다. 기간은 12월 24일 ~ 1월 10일(1월에는 지난해 정산).
+  // 기간 중 처음 앱을 열면 한 번 띄우고, 기간 동안 기록 화면에 작은 배너를 둔다.
+  function seasonYear(d = new Date()) {
+    if (d.getMonth() === 11 && d.getDate() >= 24) return d.getFullYear();
+    if (d.getMonth() === 0 && d.getDate() <= 10) return d.getFullYear() - 1;
+    return null;
+  }
+  const TROPHY = '<svg viewBox="0 0 24 24"><defs><linearGradient id="ygold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff0c2"/><stop offset=".45" stop-color="#e2b052"/><stop offset="1" stop-color="#8a5a18"/></linearGradient></defs><path d="M7 3.5h10v5.2a5 5 0 0 1-10 0z" fill="url(#ygold)"/><path d="M7 5.2H4.6v1.6A3.4 3.4 0 0 0 8 10.2M17 5.2h2.4v1.6A3.4 3.4 0 0 1 16 10.2" fill="none" stroke="url(#ygold)" stroke-width="1.5" stroke-linecap="round"/><path d="M11 13.4h2v3.2h-2z" fill="url(#ygold)"/><path d="M8.2 20.5c0-2.2 1.6-3.6 3.8-3.6s3.8 1.4 3.8 3.6z" fill="url(#ygold)"/><path d="M9.3 5.2v3.2" stroke="#fff8e0" stroke-width="1.1" stroke-linecap="round" opacity=".8"/></svg>';
+  // 해마다 한 번만 띄운다.
+  async function surpriseRecap() {
+    const y = seasonYear();
+    if (!y || load('yearRecapShown', 0) >= y) return;
+    await pullListens();
+    const st = yearNow(y);
+    if (!st.dayCount) return;
+    if ([...document.querySelectorAll('.dim')].some(e => !e.hidden)) return; // 다른 창이 떠 있으면 다음에
+    save('yearRecapShown', y);
+    await openRecap(st, y, null);
+    toast(`${y}년 연말 정산이 도착했습니다.`);
   }
   function histFoot(text, onTap) {
     const li = el('li', 'histFoot'), b = el('button', 'linkBtn', text);
@@ -1040,7 +1365,7 @@
     change();
     flushLog();
     for (const mk of Object.keys(logMonths)) if (!Object.keys(logMonths[mk]).length) { delete logMonths[mk]; localStorage.removeItem('hist:' + mk); }
-    rec.sec = 0; // 지금 듣는 곡도 처음부터 다시 센다.
+    rec.sec = 0; // 지금 듣는 트랙도 처음부터 다시 센다.
     if (historyShown()) renderHistory();
     toast(text, '되돌리기', () => {
       clearTimeout(logTimer); logTimer = 0; logDirty.clear();
@@ -1094,6 +1419,55 @@
     const s = Math.max(w / img.width, h / img.height);
     ctx.drawImage(img, x + (w - img.width * s) / 2, y + (h - img.height * s) / 2, img.width * s, img.height * s);
   }
+  // 연말 정산용 빛망울: 크고 흐린 원 몇 개와 작은 반짝임. 해마다 같은 배치가 나오도록 연도로 난수를 정한다.
+  function bokeh(ctx, w, h, seed) {
+    let s = seed * 9301 + 49297;
+    const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+    ctx.save();
+    ctx.filter = 'blur(10px)';
+    for (let i = 0; i < 9; i++) {
+      const x = rnd() * w, y = 40 + rnd() * h, r = 18 + rnd() * 46;
+      ctx.globalAlpha = 0.08 + rnd() * 0.14;
+      ctx.fillStyle = i % 3 ? '#ffd58a' : '#ffc7e4';
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.filter = 'none';
+    for (let i = 0; i < 14; i++) { // 십자 모양 작은 반짝임
+      const x = rnd() * w, y = 40 + rnd() * h, r = 5 + rnd() * 9;
+      ctx.globalAlpha = 0.35 + rnd() * 0.5;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, '#fff8e6'); g.addColorStop(1, 'rgba(255,220,150,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.12, 0, 0, Math.PI * 2); ctx.ellipse(x, y, r * 0.12, r, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 위에서 아래로 부채꼴처럼 퍼지는 부드러운 조명 빛줄기
+  function stageLights(ctx, w, h) {
+    ctx.save();
+    ctx.filter = 'blur(22px)';
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [sx, tx, a] of [[0.36, -0.08, 0.26], [0.45, 0.24, 0.2], [0.55, 0.76, 0.2], [0.64, 1.08, 0.26]]) {
+      const g = ctx.createLinearGradient(w * sx, -40, w * tx, h);
+      g.addColorStop(0, `rgba(255,214,140,${a})`); g.addColorStop(0.65, 'rgba(255,180,90,.07)'); g.addColorStop(1, 'rgba(255,180,90,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(w * sx - 14, -40); ctx.lineTo(w * sx + 14, -40); ctx.lineTo(w * tx + 130, h); ctx.lineTo(w * tx - 130, h); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  // 얇은 금색 선 ── ◆ ── 장식
+  function ornament(ctx, cx, y, w) {
+    ctx.save();
+    for (const dir of [-1, 1]) {
+      const g = ctx.createLinearGradient(cx, y, cx + dir * w / 2, y);
+      g.addColorStop(0, 'rgba(242,199,119,.9)'); g.addColorStop(1, 'rgba(242,199,119,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(dir < 0 ? cx - w / 2 : cx + 14, y - 1, w / 2 - 14, 2);
+    }
+    ctx.fillStyle = '#f2c777';
+    ctx.beginPath(); ctx.moveTo(cx, y - 7); ctx.lineTo(cx + 7, y); ctx.lineTo(cx, y + 7); ctx.lineTo(cx - 7, y); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
   function drawTile(ctx, img, x, y, s, r) {
     ctx.save();
     roundPath(ctx, x, y, s, s, r);
@@ -1109,58 +1483,122 @@
     }
     ctx.restore();
   }
-  async function drawRecap(canvas, st) {
+  // m이 null이면 한 해(연말 정산): 달력 대신 열두 달 칸을 그리고, 날짜 키는 'MM-DD'다.
+  async function drawRecap(canvas, st, year, m) {
     const F = fontFamily(excerptFont());
-    const ctx = canvas.getContext('2d'), CW = canvas.width, CH = canvas.height, PAD = 96, W = CW - PAD * 2;
-    const year = histMonth.getFullYear(), m = histMonth.getMonth();
-    const top = st.albums.slice(0, 3);
-    const uris = [...new Set([...Object.values(st.days).map(d => d.cover.uri), ...top.map(a => a.uri)])];
+    const isYear = m == null;
+    // 기록 화면과 같은 목록(많이 들은 트랙 10, 많이 들은 날 5)이 다 들어가도록 세로 길이를 내용에 맞춘다.
+    const top = st.songs.slice(0, 10), days = topDays(st).slice(0, 5);
+    const PAD = 96, CW = canvas.width, W = CW - PAD * 2, gap = 12, cell = (W - gap * 6) / 7;
+    const first = isYear ? 0 : new Date(year, m, 1).getDay(), last = isYear ? 0 : new Date(year, m + 1, 0).getDate();
+    const mGap = 20, mCell = (W - mGap * 3) / 4, mRow = mCell + 64; // 열두 달 칸(4 × 3)
+    const S = 96, STEP = S + 24; // 목록 한 줄
+    const listH = n => (n ? 60 + n * STEP + 40 : 0);
+    const midH = isYear ? 3 * mRow + 20 : 54 + Math.ceil((first + last) / 7) * (cell + gap) + 40;
+    canvas.height = Math.max(1920, Math.ceil(PAD + (isYear ? 540 : 198) + 150 + midH + listH(top.length) + listH(days.length) + 60 + PAD));
+    const ctx = canvas.getContext('2d'), CH = canvas.height;
+    const covers = isYear ? Object.values(st.months).map(x => x.cover && x.cover.uri) : Object.values(st.days).map(d => d.cover.uri);
+    const uris = [...new Set([...covers.filter(Boolean), ...top.map(a => a.uri), ...days.map(([, d]) => d.tracks[0].uri)])];
     const arts = {};
     await Promise.all(uris.map(async u => {
       const url = await B.getThumb(u, 360).catch(() => null);
       arts[u] = url ? await loadImage(url) : null;
     }));
-    // 배경: 가장 많이 들은 앨범을 흐리게 깐다.
-    ctx.fillStyle = '#0b0b10';
+    // 배경: 가장 많이 들은 트랙의 앨범아트를 흐리게 깐다. 연말은 검정에서 진홍으로 번지는 무대 조명.
+    ctx.fillStyle = isYear ? '#0b0206' : '#0b0b10';
     ctx.fillRect(0, 0, CW, CH);
     const bg = top[0] && arts[top[0].uri];
-    if (bg) {
+    if (isYear) {
+      // 검정 무대 위로 아래에서 금빛 조명이 올라온다.
+      const spot = (x, y, r, stops) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); stops.forEach(([o, c]) => g.addColorStop(o, c)); ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH); };
+      spot(CW / 2, 760, 760, [[0, 'rgba(255,170,60,.62)'], [0.35, 'rgba(210,110,20,.28)'], [1, 'rgba(120,60,10,0)']]);
+      spot(CW / 2, CH + 120, CW * 0.9, [[0, 'rgba(255,150,40,.5)'], [0.5, 'rgba(180,80,10,.15)'], [1, 'rgba(120,60,10,0)']]);
+    } else if (bg) {
       ctx.save();
       ctx.filter = 'blur(70px)';
       drawCover(ctx, bg, -200, -200, CW + 400, CH + 400);
       ctx.restore();
-      ctx.fillStyle = 'rgba(0,0,0,.58)';
+      ctx.fillStyle = isYear ? 'rgba(18,12,4,.46)' : 'rgba(0,0,0,.58)';
       ctx.fillRect(0, 0, CW, CH);
     }
     ctx.textBaseline = 'top';
     let y = PAD;
-    ctx.fillStyle = 'rgba(255,255,255,.7)';
-    ctx.font = `700 40px ${F}`;
-    ctx.fillText(`${year}년 ${m + 1}월`, PAD, y);
-    y += 62;
-    ctx.fillStyle = '#fff';
-    ctx.font = `800 76px ${F}`;
-    ctx.fillText(fitLine(ctx, `${m + 1}월에 들은 음악`, W), PAD, y);
-    y += 136;
+    if (isYear) {
+      // 시상식 포스터: 위에서 비추는 조명 빛줄기, 흐린 빛망울, 가운데 무지갯빛 세리프 제목
+      stageLights(ctx, CW, 760);
+      bokeh(ctx, CW, 700, year);
+      const SERIF = '"Noto Serif", "Noto Serif CJK KR", Georgia, serif';
+      ctx.textAlign = 'center';
+      [['YEAR-END', 112], ['AWARDS', 112], [String(year), 128]].forEach(([t, size], i) => {
+        const ty = y + 20 + i * 132;
+        ctx.font = `700 ${size}px ${SERIF}`;
+        // 샴페인 골드 금속: 위는 밝고, 가운데에 진한 금 띠, 아래는 다시 밝게
+        const g = ctx.createLinearGradient(0, ty + size * 0.08, 0, ty + size * 0.95);
+        [['#fff8e4', 0], ['#f6dc9c', 0.32], ['#c99640', 0.52], ['#eccb80', 0.68], ['#fff3d2', 1]].forEach(([c, o]) => g.addColorStop(o, c));
+        ctx.save();
+        ctx.shadowColor = 'rgba(255,180,80,.45)'; ctx.shadowBlur = 26;
+        ctx.fillStyle = g; ctx.fillText(t, CW / 2, ty);
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(120,80,25,.55)'; ctx.lineWidth = 1.2; ctx.strokeText(t, CW / 2, ty);
+        ctx.restore();
+      });
+      ornament(ctx, CW / 2, y + 418, 300);
+      ctx.fillStyle = '#f2c777'; ctx.font = `600 34px ${F}`;
+      ctx.fillText(`${year}년, 귀를 사로잡은 트랙들`, CW / 2, y + 446);
+      ctx.textAlign = 'left';
+      y += 540;
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,.7)';
+      ctx.font = `700 40px ${F}`;
+      ctx.fillText(`${year}년 ${m + 1}월`, PAD, y);
+      y += 62;
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 76px ${F}`;
+      ctx.fillText(fitLine(ctx, `${m + 1}월에 들은 트랙`, W), PAD, y);
+      y += 136;
+    }
     // 숫자 요약
-    const stats = [[P.duration(st.seconds), '들은 시간'], [`${st.dayCount}일`, '들은 날'], [`${st.songs.length}곡`, '들은 곡']];
+    const stats = [[P.duration(st.seconds), '들은 시간'], [`${st.dayCount}일`, '들은 날'], [`${st.songs.length}개`, '들은 트랙']];
+    // 세 칸을 같은 너비로 나누고 칸 가운데에 맞춘다.
+    ctx.textAlign = 'center';
     stats.forEach(([v, k], i) => {
-      const x = PAD + i * (W / 3);
+      const x = PAD + (i + 0.5) * (W / 3);
       ctx.fillStyle = '#fff'; ctx.font = `800 54px ${F}`;
       ctx.fillText(fitLine(ctx, v, W / 3 - 16), x, y);
-      ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = `500 30px ${F}`;
+      ctx.fillStyle = isYear ? 'rgba(242,199,119,.85)' : 'rgba(255,255,255,.62)'; ctx.font = `500 30px ${F}`;
       ctx.fillText(k, x, y + 70);
     });
+    ctx.textAlign = 'left';
     y += 150;
+    if (isYear) {
+      // 열두 달: 그 달 대표 앨범아트, 왼쪽 위에 'N월', 아래에 들은 시간
+      for (let i = 0; i < 12; i++) {
+        const x = PAD + (i % 4) * (mCell + mGap), cy = y + Math.floor(i / 4) * mRow;
+        const mo = st.months[String(i + 1).padStart(2, '0')];
+        if (mo) {
+          drawTile(ctx, mo.cover && arts[mo.cover.uri], x, cy, mCell, 22);
+          ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 8;
+        } else {
+          ctx.save(); roundPath(ctx, x, cy, mCell, mCell, 22); ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fill(); ctx.restore();
+        }
+        ctx.textAlign = 'left'; ctx.font = `800 30px ${F}`;
+        ctx.fillStyle = mo ? '#fff' : 'rgba(255,255,255,.4)';
+        ctx.fillText(`${i + 1}월`, x + 16, cy + 14);
+        ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+        ctx.textAlign = 'center'; ctx.font = `600 26px ${F}`;
+        ctx.fillStyle = mo ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.3)';
+        ctx.fillText(mo ? P.duration(mo.seconds) : '-', x + mCell / 2, cy + mCell + 16);
+      }
+      ctx.textAlign = 'left';
+      y += 3 * mRow + 20;
+    } else {
     // 달력
-    const gap = 12, cell = (W - gap * 6) / 7;
     ctx.font = `600 28px ${F}`; ctx.textAlign = 'center';
     WEEK.forEach((w, i) => {
       ctx.fillStyle = i === 0 ? 'rgba(255,138,128,.9)' : 'rgba(255,255,255,.55)';
       ctx.fillText(w, PAD + i * (cell + gap) + cell / 2, y);
     });
     y += 54;
-    const first = new Date(year, m, 1).getDay(), last = new Date(year, m + 1, 0).getDate();
     for (let d = 1; d <= last; d++) {
       const k = first + d - 1, x = PAD + (k % 7) * (cell + gap), cy = y + Math.floor(k / 7) * (cell + gap);
       const day = st.days[P.dayKey(new Date(year, m, d))];
@@ -1179,29 +1617,52 @@
     }
     ctx.textAlign = 'left';
     y += Math.ceil((first + last) / 7) * (cell + gap) + 40;
-    // 많이 들은 앨범
-    ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = `700 32px ${F}`;
-    ctx.fillText('많이 들은 앨범', PAD, y);
-    y += 60;
-    const s = 112;
-    for (const a of top) {
-      drawTile(ctx, arts[a.uri], PAD, y, s, 20);
-      ctx.fillStyle = '#fff'; ctx.font = `700 40px ${F}`;
-      ctx.fillText(fitLine(ctx, L.label(a.name), W - s - 32), PAD + s + 32, y + 14);
-      ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = `500 30px ${F}`;
-      ctx.fillText(fitLine(ctx, `${a.artist || L.label('')} · ${P.duration(a.s)}`, W - s - 32), PAD + s + 32, y + 66);
-      y += s + 26;
     }
-    ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.font = `600 28px ${F}`;
+    // 순위, 앨범아트, 두 줄 글씨로 된 목록
+    const list = (title, items) => {
+      if (!items.length) return;
+      ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = `700 32px ${F}`;
+      ctx.fillText(title, PAD, y);
+      y += 60;
+      const X = PAD + S + 28, TW = W - S - 28, R = 20;
+      items.forEach(([uri, name, sub], i) => {
+        drawTile(ctx, arts[uri], PAD, y, S, 18);
+        ctx.save(); // 순위 배지
+        ctx.beginPath(); ctx.arc(PAD + R - 4, y + R - 4, R, 0, Math.PI * 2);
+        // 연말에는 1·2·3위를 금·은·동 메달 색으로
+        const medal = isYear && ['#f6cd6a', '#dfe3ea', '#dc9a62'][i];
+        ctx.fillStyle = medal || 'rgba(0,0,0,.72)'; ctx.fill();
+        ctx.fillStyle = medal ? '#2a1d05' : '#fff'; ctx.font = `800 ${i + 1 >= 10 ? 18 : 22}px ${F}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(i + 1), PAD + R - 4, y + R - 3);
+        ctx.restore();
+        ctx.fillStyle = '#fff'; ctx.font = `700 36px ${F}`;
+        ctx.fillText(fitLine(ctx, name, TW), X, y + 10);
+        ctx.fillStyle = 'rgba(255,255,255,.62)'; ctx.font = `500 28px ${F}`;
+        ctx.fillText(fitLine(ctx, sub, TW), X, y + 58);
+        y += STEP;
+      });
+      y += 40;
+    };
+    list('많이 들은 트랙', top.map(a => [a.uri, a.t || '제목 없음', `${a.n}회 · ${P.duration(a.s)} · ${L.label(a.al)}`]));
+    const dayName = key => {
+      const [mo, dd] = isYear ? key.split('-').map(Number) : [m + 1, Number(key)];
+      return `${mo}월 ${dd}일 (${WEEK[new Date(year, mo - 1, dd).getDay()]})`;
+    };
+    list('많이 들은 날', days.map(([dd, d]) => [d.tracks[0].uri, dayName(dd), `${P.duration(d.seconds)} · 트랙 ${d.tracks.length}개`]));
+    ctx.fillStyle = isYear ? 'rgba(242,199,119,.7)' : 'rgba(255,255,255,.4)'; ctx.font = `600 28px ${F}`;
     ctx.fillText('DIV AUDIO APP', PAD, CH - PAD - 10);
   }
-  async function openRecap(st) {
+  let recapName = () => '';
+  async function openRecap(st, year, m) {
     await loadPretendard();
-    await drawRecap($('recapCanvas'), st);
+    await drawRecap($('recapCanvas'), st, year, m);
+    const isYear = m == null;
+    $('recapTitle').textContent = isYear ? `${year} 연말 정산` : '월말 정산 이미지';
+    const name = isYear ? `DAA_연말정산_${year}.jpg` : `DAA_월말정산_${year}-${String(m + 1).padStart(2, '0')}.jpg`;
+    recapName = () => name;
     $('recapMenu').hidden = false;
   }
   const recapData = () => $('recapCanvas').toDataURL('image/jpeg', 0.92).split(',')[1];
-  const recapName = () => `DAA_월말정산_${P.monthKey(histMonth)}.jpg`;
   $('recapSave').onclick = async () => {
     try {
       await B.saveImage(recapName(), recapData());
@@ -1228,7 +1689,7 @@
     if (found.albums.length) {
       section('앨범', found.albums.length);
       for (const a of found.albums.slice(0, 20)) {
-        ul.append(row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 곡 ${a.tracks.length}개`, onTap: () => openCollection(makeCollection('album', a)) }));
+        ul.append(row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 트랙 ${a.tracks.length}개`, onTap: () => openCollection(makeCollection('album', a)) }));
       }
     }
     if (found.artists.length) {
@@ -1236,7 +1697,7 @@
       for (const g of found.artists.slice(0, 20)) ul.append(groupRow('artist', g));
     }
     if (found.songs.length) {
-      section('곡', found.songs.length);
+      section('트랙', found.songs.length);
       found.songs.slice(0, 200).forEach((t, i) => ul.append(songRow(t, i, coll)));
     }
     const total = found.albums.length + found.artists.length + found.songs.length;
@@ -1325,7 +1786,7 @@
   const tagEditable = t => canManage && /^(\/|file:|content:\/\/com\.android\.externalstorage\.documents\/)/.test(t.uri);
   function tagGroup(t) {
     for (const g of [folder, browsing]) {
-      if (g && !g.zip && g.tracks && !String(g.path || '').startsWith('lib:') && g.tracks.some(x => x.uri === t.uri)) return g;
+      if (g && !g.zip && !g.virtual && g.tracks && !String(g.path || '').startsWith('lib:') && g.tracks.some(x => x.uri === t.uri)) return g;
     }
     return null;
   }
@@ -1345,11 +1806,12 @@
     const list = $('itemMenuList');
     list.textContent = '';
     const add = (label, fn) => { const b = el('button', '', label); b.onclick = () => { $('itemMenu').hidden = true; fn(); }; list.append(b); };
-    add('이 곡만 수정', () => openTagEditor([t]));
-    add(`폴더 전체 수정 (${g.tracks.length}곡)`, () => openTagEditor(g.tracks.slice(), g.name));
+    add('이 트랙만 수정', () => openTagEditor([t]));
+    add(`폴더 전체 수정 (트랙 ${g.tracks.length}개)`, () => openTagEditor(g.tracks.slice(), g.name));
     $('itemMenu').hidden = false;
   }
   $('infoEdit').onclick = editFromInfo;
+  $('infoAddPl').onclick = () => { const t = infoTrack; if (!t) return; closeInfo(); addToPlaylist([snapTrack(t, sourceOf(t))]); };
   $('infoTagsBox').onclick = () => { if (!$('infoEdit').hidden) editFromInfo(); };
 
   async function openInfo(t) {
@@ -1475,7 +1937,7 @@
   };
   $('exportShare').onclick = () => { B.shareText(`${exportTitle()} 북마크`, exporting.text).catch(() => toast('공유하지 못했습니다.')); };
   // 아래쪽 창은 닫기 버튼, 바깥 터치로 닫는다.
-  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose']]) {
+  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose'], ['pickMenu', 'pickClose']]) {
     $(closeId).onclick = () => closeBottom(id);
     $(id).onclick = e => { if (e.target === $(id)) closeBottom(id); };
   }
@@ -1807,9 +2269,9 @@
         if (fitsIn(m, t)) { attachMark(all, m, t); linked++; } else tooLong++;
       }
     };
-    if (named.length && confirm(`경로가 달라 찾지 못한 북마크가 ${named.length}개 있습니다.\n파일 이름이 같은 곡에 시간과 메모를 붙일까요?`)) attachAll(named, namesake);
+    if (named.length && confirm(`경로가 달라 찾지 못한 북마크가 ${named.length}개 있습니다.\n파일 이름이 같은 트랙에 시간과 메모를 붙일까요?`)) attachAll(named, namesake);
     const now = track();
-    if (rest.length && now && confirm(`파일 이름도 다른 북마크가 ${rest.length}개 있습니다.\n지금 곡 '${now.title}'에 시간과 메모를 붙일까요?`)) attachAll(rest, () => now);
+    if (rest.length && now && confirm(`파일 이름도 다른 북마크가 ${rest.length}개 있습니다.\n지금 트랙 '${now.title}'에 시간과 메모를 붙일까요?`)) attachAll(rest, () => now);
     save('bookmarks', all);
     return { linked, tooLong };
   }
@@ -1824,11 +2286,11 @@
       await locateZips(marks());
       const added = mergeMarks(list), skipped = list.length - added;
       const { linked, tooLong } = relinkMarks(list);
-      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (linked ? ` ${linked}개는 곡에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 곡 길이를 넘어서 연결하지 않았습니다.` : ''));
+      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (linked ? ` ${linked}개는 트랙에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 트랙 길이를 넘어서 연결하지 않았습니다.` : ''));
       if (!$('sheet').hidden) renderSheet();
       if (browsing && !$('folders').hidden) renderBrowser();
     } catch (e) {
-      toast(e.message === 'folder' ? '폴더 표시가 없는 파일입니다. 해당 폴더의 곡을 연 뒤 들여와 주세요.' : '북마크 파일이 아닙니다.');
+      toast(e.message === 'folder' ? '폴더 표시가 없는 파일입니다. 해당 폴더의 트랙을 연 뒤 들여와 주세요.' : '북마크 파일이 아닙니다.');
     }
   }
   $('btnImport').onclick = importMarks;
@@ -1837,7 +2299,7 @@
   // ---- 취침 예약 ----
   const SLEEP_CHOICES = [10, 15, 30, 45, 60, 90];
   function sleepText() {
-    if (sleepEnd) return '곡 끝';
+    if (sleepEnd) return '트랙 끝';
     const left = sleepUntil - Date.now();
     return left > 0 ? fmt(left + 999) : '';
   }
@@ -1846,13 +2308,13 @@
     $('sleepLabel').textContent = text || '취침';
     $('btnSleep').classList.toggle('on', !!text);
     if ($('sleepMenu').hidden) return;
-    $('sleepStatus').textContent = sleepEnd ? '이 곡이 끝나면 멈춥니다.' : text ? `${text} 뒤에 멈춥니다.` : '설정된 예약이 없습니다.';
+    $('sleepStatus').textContent = sleepEnd ? '이 트랙이 끝나면 멈춥니다.' : text ? `${text} 뒤에 멈춥니다.` : '설정된 예약이 없습니다.';
   }
   setInterval(renderSleepLabel, 1000);
   function setSleep(minutes, endOfTrack) {
     B.setSleep(minutes * 60000, !!endOfTrack);
     $('sleepMenu').hidden = true;
-    toast(endOfTrack ? '이 곡이 끝나면 멈춥니다.' : minutes ? `${minutes}분 뒤에 멈춥니다.` : '취침 예약을 껐습니다.');
+    toast(endOfTrack ? '이 트랙이 끝나면 멈춥니다.' : minutes ? `${minutes}분 뒤에 멈춥니다.` : '취침 예약을 껐습니다.');
   }
   function openSleep() {
     const box = $('sleepChoices'); box.textContent = '';
@@ -1861,7 +2323,7 @@
       b.onclick = () => setSleep(min);
       box.append(b);
     }
-    const end = el('button', 'chip', '이 곡 끝까지');
+    const end = el('button', 'chip', '이 트랙 끝까지');
     end.onclick = () => setSleep(0, true);
     const custom = el('input', 'chip');
     custom.type = 'number'; custom.inputMode = 'numeric'; custom.placeholder = '직접(분)';
@@ -1882,13 +2344,36 @@
   function openSheet(mode) { sheetMode = mode; renderSheet(); show('sheet'); }
   function renderSheet() {
     const ul = $('sheetList'); ul.textContent = '';
-    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = true;
+    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = $('btnAddAll').hidden = true;
     if (sheetMode === 'coll') {
       const c = sheetColl, total = c.tracks.reduce((s, t) => s + t.duration, 0);
       $('sheetTitle').textContent = c.name;
-      $('sheetPath').textContent = `곡 ${c.tracks.length}개 · ${fmt(total)}`;
+      $('sheetPath').textContent = `트랙 ${c.tracks.length}개 · ${fmt(total)}`;
       $('sheetEmpty').hidden = true;
-      $('btnPlayAll').hidden = false;
+      $('btnPlayAll').hidden = !c.tracks.length;
+      // 재생목록: 손잡이를 끌어 순서를 바꾸고, 휴지통으로 뺀다.
+      if (c.playlist) {
+        if (c.tracks.length > 1) $('sheetPath').textContent += ' · ≡ 끌어서 순서 변경';
+        $('sheetEmpty').textContent = '비어 있는 재생목록입니다.';
+        const add = row({ tile: 'plus', name: '트랙 추가', sub: '검색해서 넣기', onTap: () => openPicker(c) });
+        add.classList.add('newRow');
+        ul.append(add);
+        $('sheetEmpty').hidden = c.tracks.length > 0;
+        c.tracks.forEach((t, i) => {
+          const li = row({ tile: { text: i + 1, cls: 'num' }, thumb: t.uri, name: L.shownName(t), sub: `${t.album || t.artist ? `${L.label(t.album || t.artist)} · ` : ''}${fmt(t.duration)}`, onTap: () => playFrom(c, i) });
+          li.classList.add('plRow');
+          li.append(action('trash', '재생목록에서 빼기', () => removeFromPlaylist(c, i)));
+          const grip = el('span', 'grip');
+          grip.innerHTML = ICONS.grip;
+          grip.setAttribute('aria-label', '끌어서 순서 바꾸기');
+          li.append(grip);
+          sortable(li, grip, c);
+          if (folder && folder.path === c.path && track() && track().uri === t.uri) li.classList.add('on');
+          ul.append(li);
+        });
+        return;
+      }
+      $('btnAddAll').hidden = false;
       c.tracks.forEach((t, i) => {
         const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.artist)} · ${fmt(t.duration)}`, onTap: () => playFrom(c, i) });
         li.append(action('info', '자세히 보기', () => openInfo(t)));
@@ -1916,6 +2401,7 @@
     $('sheetTitle').textContent = files ? '파일 리스트' : '북마크 리스트';
     $('sheetPath').textContent = pathText(folder);
     if (files) {
+      $('btnAddAll').hidden = !!folder.playlist;
       folder.tracks.forEach((t, i) => {
         const li = row({ tile: { text: i + 1, cls: 'num' }, thumb: t.uri, name: t.title, sub: fmt(t.duration), onTap: () => playFrom(folder, i) });
         li.append(action('info', '자세히 보기', () => openInfo(t)));
@@ -2198,7 +2684,12 @@
   $('speedUp').onclick = () => setSpeedTo(speed + SPEED_STEP);
   $('btnSpeed').onclick = () => { renderSpeedMenu(); $('speedMenu').hidden = false; };
   $('btnBack').onclick = () => toList();
-  $('btnPlayAll').onclick = () => openFolder(sheetColl, undefined, undefined, true);
+  $('btnPlayAll').onclick = () => { if (sheetColl.tracks.length) openFolder(sheetColl, undefined, undefined, true); };
+  // 앨범·폴더 전체를 재생목록에 넣는다.
+  $('btnAddAll').onclick = () => {
+    const g = sheetMode === 'coll' ? sheetColl : folder;
+    if (g && g.tracks.length) addToPlaylist(g.tracks.map(t => snapTrack(t, g)));
+  };
   $('btnFiles').onclick = () => openSheet('files');
   $('btnMarks').onclick = () => openSheet('marks');
   $('btnSheetClose').onclick = closeSheet;
@@ -2367,7 +2858,7 @@
   })();
 
   // 아래쪽 창은 위쪽을 잡고 내려서 닫는다.
-  for (const id of ['info', 'exportMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu']) {
+  for (const id of ['info', 'exportMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu']) {
     const panel = $(id).querySelector('.infoPanel');
     window.Gesture.drag(panel, {
       dirs: ['down'],
@@ -2460,6 +2951,7 @@
       if (restored) await restoreUi(savedUi);
     } finally { uiReady = true; rememberUi(); }
     takeWidget();
+    setTimeout(() => surpriseRecap().catch(() => {}), 1200);
   }
   async function openLast() {
     $('access').hidden = true;
@@ -2469,7 +2961,7 @@
     const last = native.lastFolder || load('lastFolder', null);
     if (last) {
       try {
-        if (last.startsWith('lib:')) {
+        if (last.startsWith('lib:') || last.startsWith('pl:')) {
           const coll = await collectionByPath(last);
           if (coll) { renderTabs(); await openFolder(coll); return; }
         } else {

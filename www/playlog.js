@@ -70,6 +70,17 @@
     };
   }
 
+  // 한 해: months = { 'MM': 그 달 기록 }. 날짜 키를 'MM-DD'로 바꿔 한 달처럼 합산하고, 달마다 요약을 붙인다.
+  function yearStats(months) {
+    const all = {}, byMonth = {};
+    for (const [mm, month] of Object.entries(months || {})) {
+      for (const [dd, day] of Object.entries(month || {})) all[`${mm}-${dd}`] = day;
+      const ms = monthStats(month);
+      if (ms.dayCount) byMonth[mm] = { seconds: ms.seconds, dayCount: ms.dayCount, cover: ms.albums[0] || null };
+    }
+    return { ...monthStats(all), months: byMonth };
+  }
+
   // 1시간 20분 / 12분 / 1분 미만
   function duration(sec) {
     const m = Math.floor(sec / 60), h = Math.floor(m / 60);
@@ -77,7 +88,7 @@
     return m ? `${m}분` : '1분 미만';
   }
 
-  const api = { MIN_SEC, monthKey, dayKey, add, merge, dayStats, monthStats, duration };
+  const api = { MIN_SEC, monthKey, dayKey, add, merge, dayStats, monthStats, yearStats, duration };
   root.PlayLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

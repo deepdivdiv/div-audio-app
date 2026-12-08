@@ -285,7 +285,9 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .histNone { justify-content: center; padding: 28px 10px !important; color: var(--dim); font-size: 14px; }
 .list .histHead { display: flex; align-items: baseline; justify-content: space-between; }
 .histHead .linkBtn { margin: 0; padding: 0; font-size: 12px; }
-#recapCanvas { display: block; height: min(58vh, 640px); max-width: 100%; aspect-ratio: 9 / 16; margin: 14px auto; border-radius: 12px; flex: none; }
+/* 정산 이미지는 목록 길이만큼 길어진다. 미리보기는 폭에 맞추고 위아래로 스크롤한다. */
+.recapScroll { flex: 1; min-height: 0; overflow-y: auto; margin: 14px 0; border-radius: 12px; }
+#recapCanvas { display: block; width: min(100%, 420px); height: auto; margin: 0 auto; border-radius: 12px; }
 .list .histFoot { justify-content: center; padding: 18px 10px 10px; }
 .histFoot .linkBtn { margin: 0; color: var(--dim); }
 .linkRow.danger { color: var(--danger); }
@@ -438,3 +440,41 @@ input, textarea, button, select { font-family: inherit; }
 #infoTagsBox.editable { cursor: pointer; border-radius: 10px; }
 #infoTagsBox.editable .editHint { display: inline; }
 #infoTagsBox.editable:active { background: rgba(var(--ink),.06); }
+
+/* 재생목록 */
+.list li.newRow .tile { color: var(--highlight); }
+.tile.playlist { color: var(--fg); }
+.grip { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--dim); touch-action: none; cursor: grab; }
+.grip svg { width: 20px; height: 20px; }
+.list li.plRow { transition: transform .15s ease; }
+.list li.plRow.dragging { transition: none; position: relative; z-index: 2; background: var(--panel); backdrop-filter: blur(16px); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+.infoTools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; flex: none; }
+.infoTools[hidden], .toolBtn[hidden] { display: none; }
+.toolBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 600; color: var(--fg); background: rgba(var(--ink),.1); box-shadow: inset 0 0 0 1px var(--glassEdge); }
+.toolBtn svg { width: 17px; height: 17px; flex: none; }
+.pickPanel { height: 86vh; }
+.pickPanel .searchBar { margin: 12px 0 0; }
+.pickPanel .list { margin-top: 8px; }
+.list li .act.added { color: var(--highlight); }
+
+
+/* 연말 정산 배너 (12월 24일 ~ 1월 10일에만): 검정 무대, 아래에서 올라오는 금빛, 무지갯빛 세리프 */
+.list .yearBanner { padding: 2px 0 10px !important; }
+.yearBanner button { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; text-align: left; color: #fff;
+  background: radial-gradient(80% 130% at 50% 125%, rgba(255,165,55,.8), rgba(170,85,10,.35) 45%, transparent 72%), #070504;
+  border: 1px solid rgba(255,210,140,.35); box-shadow: 0 8px 26px rgba(255,150,40,.22); }
+.yearBanner button::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(40% 90% at 22% -20%, rgba(255,220,150,.28), transparent 70%), radial-gradient(40% 90% at 78% -20%, rgba(255,220,150,.22), transparent 70%),
+    linear-gradient(90deg, transparent, rgba(255,214,140,.7) 50%, transparent) top / 100% 1px no-repeat; }
+.yearBanner button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255,230,180,.2) 50%, transparent 62%); transform: translateX(-100%); animation: yearShine 3.6s ease-in-out infinite; }
+@keyframes yearShine { 0%, 55% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.yearBanner .trophy { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+.yearBanner .trophy svg { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(255,190,90,.7)); }
+.yearBanner .txt { position: relative; flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yearBanner small { font-size: 11px; font-weight: 600; color: #f2c777; }
+.yearBanner b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "Noto Serif", Georgia, serif; font-size: 18px; font-weight: 700; letter-spacing: .3px; line-height: 1.15;
+  background: linear-gradient(180deg, #fff8e4 10%, #f6dc9c 38%, #c99640 56%, #eccb80 72%, #fff3d2 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 6px rgba(255,190,90,.45)); }
+.yearBanner .go { position: relative; z-index: 1; flex: none; font-size: 12px; font-weight: 800; padding: 7px 14px; border-radius: 99px; color: #1a1205;
+  background: linear-gradient(180deg, #ffe7ad, #d9a043); box-shadow: 0 0 10px rgba(255,190,90,.45); }
+@media (prefers-reduced-motion: reduce) { .yearBanner button::after { animation: none; } }

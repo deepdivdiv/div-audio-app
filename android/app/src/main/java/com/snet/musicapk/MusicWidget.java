@@ -417,7 +417,7 @@ public final class MusicWidget {
         Player p = livePlayer();
         if (p == null) {
             // 그 사이 재생 서비스가 정리됐다. 버튼을 '앱 열기'로 바꿔 그린다.
-            Toast.makeText(c, "앱을 열어 곡을 골라 주세요.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(c, "앱을 열어 트랙을 골라 주세요.", Toast.LENGTH_SHORT).show();
             update(c);
             return;
         }
