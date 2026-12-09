@@ -69,7 +69,7 @@ h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: -.2px; }
 .ctl.main { width: 70px; height: 70px; border-radius: 50%; background: var(--solid); color: var(--onSolid); box-shadow: 0 10px 28px rgba(0,0,0,.35); }
 .ctl.main svg { width: 30px; height: 30px; }
 .ctl b { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-30%); font-size: 10px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
-.extras { flex: none; display: flex; justify-content: center; gap: 10px; }
+.extras { flex: none; display: flex; justify-content: center; gap: 12px; margin: 10px 0 4px; }
 
 /* 설정 */
 .setScroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 calc(var(--pad) * -1); padding: 4px var(--pad) 12px; }
@@ -92,7 +92,9 @@ input.chip.on { color: var(--onSolid); }
 .switch i { position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: var(--solid); transition: transform .15s; }
 .switch.on { background: #4cd964; }
 .switch.on i { transform: translateX(19px); }
-#eqPanel.off .bands { opacity: .4; }
+#eqPanel.off .bands, #eqPanel.off .chips, #eqPanel.off #eqReset { opacity: .4; }
+/* 이퀄라이저가 꺼져 있으면 막대·프리셋을 눌러도 반응하지 않는다. */
+#eqPanel.off .bands, #eqPanel.off .chips, #eqPanel.off #eqReset { pointer-events: none; }
 .bands { display: flex; justify-content: space-between; margin-top: 16px; }
 .band { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; touch-action: none; cursor: pointer; }
 .band .db { height: 15px; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--dim); }
@@ -176,7 +178,6 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .round.small { width: 38px; height: 38px; }
 .titleRow { gap: 8px; }
-#btnInfo { width: 38px; height: 38px; }
 .dim.bottom { align-items: end; padding: 0; grid-template-columns: minmax(0, 1fr); } /* 안의 내용이 넓어도 창이 화면보다 커지지 않게 */
 .infoPanel { width: 100%; max-height: 86vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 22px 22px 0 0; padding: 16px 18px calc(env(safe-area-inset-bottom) + 16px); box-shadow: 0 -16px 48px rgba(0,0,0,.5); }
 .infoHead { display: flex; align-items: center; gap: 12px; flex: none; }
@@ -206,8 +207,13 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 /* 드래그 */
 #player { touch-action: none; }
 #folders, #sheet, #settings { touch-action: pan-y; }
+/* 스크롤되는 목록 안에서도 가로 밀기를 앱이 받게 한다. 스크롤 영역은 바깥의 touch-action을 물려받지 않아서 따로 건다. */
+#folders .list, #sheet .list, .setScroll { touch-action: pan-y; }
 .thumb { will-change: transform; }
 .snap { transition: transform .2s ease-out !important; }
+/* 탭·달 넘기기 캐러셀 */
+.pane { flex: 1; min-height: 0; display: flex; flex-direction: column; will-change: transform; }
+.glide { transition: transform .2s cubic-bezier(.25,.8,.3,1), opacity .2s ease !important; }
 .infoHead { touch-action: none; }
 .infoPanel { position: relative; padding-top: 22px; }
 .infoPanel::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(var(--ink),.28); }
@@ -286,7 +292,9 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .histNone { justify-content: center; padding: 28px 10px !important; color: var(--dim); font-size: 14px; }
 .list .histHead { display: flex; align-items: baseline; justify-content: space-between; }
 .histHead .linkBtn { margin: 0; padding: 0; font-size: 12px; }
-#recapCanvas { display: block; height: min(58vh, 640px); max-width: 100%; aspect-ratio: 9 / 16; margin: 14px auto; border-radius: 12px; flex: none; }
+/* 정산 이미지는 목록 길이만큼 길어진다. 미리보기는 폭에 맞추고 위아래로 스크롤한다. */
+.recapScroll { flex: 1; min-height: 0; overflow-y: auto; margin: 14px 0; border-radius: 12px; }
+#recapCanvas { display: block; width: min(100%, 420px); height: auto; margin: 0 auto; border-radius: 12px; }
 .list .histFoot { justify-content: center; padding: 18px 10px 10px; }
 .histFoot .linkBtn { margin: 0; color: var(--dim); }
 .linkRow.danger { color: var(--danger); }
@@ -339,6 +347,7 @@ input, textarea, button, select { font-family: inherit; }
   .ctl.main svg { width: 24px; height: 24px; }
   .ctl b { font-size: 9px; }
   .pill { height: 26px; min-width: 38px; padding: 0 10px; font-size: 11px; }
+  .extras { margin: 6px 0 2px; }
 
   /* 목록·설정 */
   .tabs { gap: 12px; margin-top: 0; }
@@ -402,6 +411,10 @@ input, textarea, button, select { font-family: inherit; }
 .tagArtBox { flex: none; width: 104px; height: 104px; border-radius: 12px; overflow: hidden; background: rgba(var(--ink),.1); display: grid; place-items: center; color: var(--dim); }
 .tagArtBox img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tagArtBox svg { width: 40px; height: 40px; }
+.tagArtBox.split { display: flex; gap: 2px; background: none; }
+.tagArtBox.split > * { flex: 1; min-width: 0; height: 100%; }
+.tagArtBox .noArt { display: grid; place-items: center; background: rgba(var(--ink),.1); }
+.tagArtBox .noArt svg { width: 26px; height: 26px; }
 .tagArtActions { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .tagArtActions .cta { padding: 10px 12px; font-size: 13px; }
 .tagArtActions .infoNote { margin: 0; font-size: 12px; }
@@ -419,3 +432,88 @@ input, textarea, button, select { font-family: inherit; }
 #tagError { margin: 12px 0 0; }
 #btnSpeed.adjusting { transform: scale(1.15); background: var(--solid); color: var(--onSolid); }
 #btnSpeed { transition: transform .12s; }
+
+/* 재생 속도 창 */
+.speedSlider { height: 44px; margin: 18px 0 6px; }
+.speedSlider::-webkit-slider-runnable-track { height: 6px; border-radius: 6px; background: linear-gradient(to right, var(--solid) var(--p), var(--faint) var(--p)); }
+.speedSlider::-webkit-slider-thumb { width: 26px; height: 26px; margin-top: -10px; }
+.speedRow { display: flex; align-items: center; gap: 12px; margin: 6px 0 4px; }
+.speedStep { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(var(--ink),.14); display: grid; place-items: center; }
+.speedStep svg { width: 20px; height: 20px; }
+.speedPresets { flex: 1; display: flex; gap: 8px; }
+.speedPresets .chip { flex: 1 1 0; height: 42px; border-radius: 21px; font-size: 15px; }
+
+/* 자세히 보기: 태그 영역을 누르면 태그 편집 */
+#infoTagsBox .editHint { display: none; margin-left: 8px; font-size: 11px; font-weight: 500; color: var(--dim); }
+#infoTagsBox.editable { cursor: pointer; border-radius: 10px; }
+#infoTagsBox.editable .editHint { display: inline; }
+#infoTagsBox.editable:active { background: rgba(var(--ink),.06); }
+
+/* 재생목록 */
+.list li.newRow .tile { color: var(--highlight); }
+.tile.playlist { color: var(--fg); }
+.grip { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--dim); touch-action: none; cursor: grab; }
+.grip svg { width: 20px; height: 20px; }
+.list li.plRow { transition: transform .15s ease; }
+.list li.plRow.dragging { transition: none; position: relative; z-index: 2; background: var(--panel); backdrop-filter: blur(16px); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+.infoTools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; flex: none; }
+.infoTools[hidden], .toolBtn[hidden] { display: none; }
+.toolBtn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 18px; font-size: 13px; font-weight: 600; color: var(--fg); background: rgba(var(--ink),.1); box-shadow: inset 0 0 0 1px var(--glassEdge); }
+.toolBtn svg { width: 17px; height: 17px; flex: none; }
+.pickPanel { height: 86vh; }
+.pickPanel .searchBar { margin: 12px 0 0; }
+.pickPanel .list { margin-top: 8px; }
+.list li .act.added { color: var(--highlight); }
+
+
+/* 연말 정산 배너 (12월 24일 ~ 1월 10일에만): 검정 무대, 아래에서 올라오는 금빛, 무지갯빛 세리프 */
+.list .yearBanner { padding: 2px 0 10px !important; }
+.yearBanner button { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; text-align: left; color: #fff;
+  background: radial-gradient(80% 130% at 50% 125%, rgba(255,165,55,.8), rgba(170,85,10,.35) 45%, transparent 72%), #070504;
+  border: 1px solid rgba(255,210,140,.35); box-shadow: 0 8px 26px rgba(255,150,40,.22); }
+.yearBanner button::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(40% 90% at 22% -20%, rgba(255,220,150,.28), transparent 70%), radial-gradient(40% 90% at 78% -20%, rgba(255,220,150,.22), transparent 70%),
+    linear-gradient(90deg, transparent, rgba(255,214,140,.7) 50%, transparent) top / 100% 1px no-repeat; }
+.yearBanner button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 38%, rgba(255,230,180,.2) 50%, transparent 62%); transform: translateX(-100%); animation: yearShine 3.6s ease-in-out infinite; }
+@keyframes yearShine { 0%, 55% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+.yearBanner .trophy { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+.yearBanner .trophy svg { width: 30px; height: 30px; filter: drop-shadow(0 0 6px rgba(255,190,90,.7)); }
+.yearBanner .txt { position: relative; flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yearBanner small { font-size: 11px; font-weight: 600; color: #f2c777; }
+.yearBanner b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: "Noto Serif", Georgia, serif; font-size: 18px; font-weight: 700; letter-spacing: .3px; line-height: 1.15;
+  background: linear-gradient(180deg, #fff8e4 10%, #f6dc9c 38%, #c99640 56%, #eccb80 72%, #fff3d2 95%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 6px rgba(255,190,90,.45)); }
+.yearBanner .go { position: relative; z-index: 1; flex: none; font-size: 12px; font-weight: 800; padding: 7px 14px; border-radius: 99px; color: #1a1205;
+  background: linear-gradient(180deg, #ffe7ad, #d9a043); box-shadow: 0 0 10px rgba(255,190,90,.45); }
+@media (prefers-reduced-motion: reduce) { .yearBanner button::after { animation: none; } }
+
+/* 당겨서 새로고침 */
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 8px); width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; display: grid; place-items: center; background: var(--panel); backdrop-filter: blur(16px); box-shadow: 0 4px 14px rgba(0,0,0,.3); color: var(--dim); z-index: 25; pointer-events: none; }
+.ptr svg { width: 22px; height: 22px; }
+.ptr.ready { color: var(--highlight); }
+.ptr.spin svg { animation: ptrSpin .7s linear infinite; }
+@keyframes ptrSpin { to { transform: rotate(360deg); } }
+
+/* 여러 폴더 고르기 */
+.pickBar { flex: none; display: flex; align-items: center; gap: 8px; margin: 8px -8px 0; padding: 8px 10px; border-radius: 16px; background: rgba(var(--ink),.12); }
+.pickBar .sub { flex: 1; min-width: 0; font-size: 13px; }
+.pickBar .pill:disabled { opacity: .35; }
+.list.picking li:not(.pickable) { opacity: .35; pointer-events: none; }
+.list li.pickable .pickMark { flex: none; width: 26px; height: 26px; margin-right: 6px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--faint); color: transparent; }
+.list li.pickable .pickMark svg { width: 16px; height: 16px; }
+.list li.picked { background: rgba(var(--ink),.1); }
+.list li.picked .pickMark { background: var(--solid); border-color: var(--solid); color: var(--onSolid); }
+
+/* 여러 트랙 태그 편집: 트랙마다 값이 다를 때 고르는 목록 */
+.tagFields select.tagPick { display: block; width: 100%; margin-top: 5px; padding: 10px 6px; font: inherit; font-size: 14px; text-overflow: ellipsis; color: var(--fg); background: var(--glass); border: 1px solid transparent; border-radius: 10px; outline: none; }
+.tagFields select.tagPick option { color: #000; background: #fff; }
+.tagFields select.tagPick.changed { border-color: rgba(var(--ink),.25); }
+.tagFields select.tagPick + input, .tagFields select.tagPick + textarea { margin-top: 6px; }
+.tagFields input:disabled, .tagFields textarea:disabled { opacity: .5; }
+
+/* 북마크 이미지: 메모 글꼴 고르기 */
+.excerptOption .fontPickWrap { position: relative; flex: 1; min-width: 0; display: flex; }
+.excerptOption .fontPickWrap::after { content: ''; position: absolute; right: 16px; top: 50%; width: 6px; height: 6px; margin-top: -5px; border-right: 1.5px solid var(--fg); border-bottom: 1.5px solid var(--fg); transform: rotate(45deg); opacity: .55; pointer-events: none; transition: opacity .15s; }
+.excerptOption .fontPickWrap:active::after { opacity: .9; }
+.excerptOption select.fontPick { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 32px; padding: 0 36px 0 14px; border: 0; border-radius: 16px; background: rgba(var(--ink),.1); color: var(--fg); font-size: 13px; font-weight: 600; outline: none; }
+.excerptOption select.fontPick option { color: #000; background: #fff; }

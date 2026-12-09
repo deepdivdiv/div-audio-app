@@ -55,6 +55,7 @@ public class PlaybackService extends MediaSessionService {
         @Override
         public void run() {
             saveNow();
+            logListen();
             if (++widgetTick % 5 == 0) {
                 MusicWidget.updateProgress(PlaybackService.this); // 10초마다 위젯 진행률
             }
@@ -84,6 +85,7 @@ public class PlaybackService extends MediaSessionService {
     private final Player.Listener listener = new Player.Listener() {
         @Override
         public void onIsPlayingChanged(boolean isPlaying) {
+            logListen();
             main.removeCallbacks(saver);
             if (isPlaying) {
                 main.postDelayed(saver, SAVE_INTERVAL_MS);
@@ -95,6 +97,7 @@ public class PlaybackService extends MediaSessionService {
 
         @Override
         public void onMediaItemTransition(@Nullable MediaItem mediaItem, int reason) {
+            logListen();
             MusicWidget.update(PlaybackService.this);
         }
 
@@ -133,6 +136,11 @@ public class PlaybackService extends MediaSessionService {
     /** 남은 시간에 따른 음량. 끝나기 직전까지 서서히 줄인다. */
     static float sleepVolume(long leftMs) {
         return leftMs >= SLEEP_FADE_MS ? 1f : Math.max(0f, (float) leftMs / SLEEP_FADE_MS);
+    }
+
+    /** 들은 시간을 재생 기록에 더한다. 화면이 꺼져 있어도 서비스가 직접 센다. */
+    void logListen() {
+        ListenLog.get().tick(this, exo, queueFolder, queueName);
     }
 
     void saveNow() {
@@ -233,6 +241,8 @@ public class PlaybackService extends MediaSessionService {
     @Override
     public void onDestroy() {
         saveNow();
+        logListen();
+        ListenLog.get().flush(this);
         main.removeCallbacksAndMessages(null);
         instance = null;
         exo = null;

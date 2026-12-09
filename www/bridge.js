@@ -19,11 +19,14 @@
       getTags: uri => native.getTags({ uri }),
       // 파일 관리는 안드로이드만 된다. 없는 기능은 화면에서 메뉴를 숨긴다.
       ...(window.Capacitor.getPlatform() === 'android' ? {
+        // 재생 기록은 재생 서비스가 센다. 화면이 꺼져 있어도 빠지지 않는다.
+        takeListens: () => native.takeListens(),
         deleteItem: path => native.deleteItem({ path }),
         // keepExt: 곡은 확장자 없이 이름만 받아서 원래 확장자를 붙인다.
         renameItem: (path, name, keepExt) => native.renameItem({ path, name, keepExt: !!keepExt }).then(r => r.path),
         readTags: uri => native.readTags({ uri }),
         writeTags: (uri, fields, art, removeArt) => native.writeTags({ uri, fields, art, removeArt: !!removeArt }),
+        grantWrite: uri => native.grantWrite({ uri }),
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),

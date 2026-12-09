@@ -25,7 +25,9 @@
 
   const label = v => v || '알 수 없음';
   const shownName = t => t.tag || t.title;
-  const inOrder = (a, b) => (a.track || 0) - (b.track || 0) || byName(a.title, b.title);
+  // 이름이 같은 앨범이 여러 폴더(1부, 2부…)에 나뉘어 있으면 폴더 순서가 먼저다. 트랙 번호가 폴더마다 1부터 다시 시작하기 때문이다.
+  const byDir = (a, b) => (a.dir || '').localeCompare(b.dir || '', 'ko', { numeric: true });
+  const inOrder = (a, b) => byDir(a, b) || (a.track || 0) - (b.track || 0) || byName(a.title, b.title);
   const inAlbumOrder = (a, b) => byName(label(a.album), label(b.album)) || inOrder(a, b);
 
   function group(tracks, keyOf, nameOf) {
@@ -46,8 +48,10 @@
     count: (a, b) => b.tracks.length - a.tracks.length || byName(a.name, b.name),
   };
 
+  // 안드로이드는 앨범 ID를 만들 때 기호를 빼고 비교해서, 기호(♠, ♥ 등)로만 구분되는 앨범 이름이 같은 ID가 된다. 앨범 이름까지 같아야 한 앨범이다.
+  const albumKey = t => `${t.albumId || ''}\u0001${t.album || ''}`;
   function albums(tracks, sort) {
-    const list = group(tracks, t => String(t.albumId || t.album), t => label(t.album));
+    const list = group(tracks, albumKey, t => label(t.album));
     for (const a of list) {
       a.tracks.sort(inOrder);
       const first = a.tracks[0];
@@ -59,7 +63,7 @@
     const list = group(tracks.filter(t => field !== 'genre' || t.genre), t => label(t[field]), t => label(t[field]));
     for (const a of list) {
       a.tracks.sort(inAlbumOrder);
-      a.albumCount = new Set(a.tracks.map(t => t.albumId || t.album)).size;
+      a.albumCount = new Set(a.tracks.map(albumKey)).size;
     }
     return list.sort(SORTS[sort] || SORTS.name);
   }
