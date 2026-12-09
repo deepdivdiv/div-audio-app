@@ -209,6 +209,20 @@ final class FileOps {
         }
     }
 
+    /** 연결한 폴더(문서 주소)의 파일도 미디어 저장소가 다시 읽게 해서 라이브러리 탭에 바뀐 태그가 보이게 한다. 내장 메모리만 된다. */
+    private static void scanDocument(Context context, Uri doc) {
+        try {
+            String id = DocumentsContract.getDocumentId(doc);
+            if (id.startsWith("primary:")) {
+                List<String> paths = new ArrayList<>();
+                paths.add(android.os.Environment.getExternalStorageDirectory().getPath() + "/" + id.substring("primary:".length()));
+                scan(context, paths);
+            }
+        } catch (Exception ignored) {
+            // 다시 읽지 못해도 파일은 저장됐다. 미디어 저장소가 나중에 스스로 고친다.
+        }
+    }
+
     /** 미디어 저장소를 고쳐서 라이브러리 탭에 바뀐 내용이 보이게 한다. 없어진 경로는 지워진다. */
     private static void scan(Context context, List<String> paths) {
         if (!paths.isEmpty()) {
@@ -383,6 +397,7 @@ final class FileOps {
                 } catch (SecurityException e) {
                     throw new IOException(READ_ONLY);
                 }
+                scanDocument(context, t.doc);
             } else {
                 List<String> paths = new ArrayList<>();
                 paths.add(file.getPath());

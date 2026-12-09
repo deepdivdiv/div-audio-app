@@ -28,6 +28,8 @@
     <button id="searchClose" class="textBtn">취소</button>
   </div>
   <nav id="tabs" class="tabs" aria-label="보기"></nav>
+  <!-- 탭 내용. 좌우로 밀면 이 영역만 캐러셀처럼 움직인다. -->
+  <div id="pane" class="pane">
   <div id="folderHead">
     <nav id="crumbs" class="crumbs" aria-label="현재 경로"></nav>
     <div class="infoRow">
@@ -64,6 +66,13 @@
     <h2 id="accessTitle">파일 접근 권한이 필요합니다</h2>
     <p id="accessText">폴더와 ZIP 파일을 그대로 보여 주려면 설정에서<br>'모든 파일 접근'을 허용해 주세요.</p>
     <button id="btnAccess" class="cta">권한 허용하러 가기</button>
+  </div>
+  </div>
+  <div id="pickBar" class="pickBar" hidden>
+    <button id="pickCancel" class="pill">취소</button>
+    <span id="pickCount" class="sub ellipsis"></span>
+    <button id="pickAll" class="pill">모두 선택</button>
+    <button id="pickGo" class="pill on">태그 편집</button>
   </div>
   <div id="mini" class="mini" hidden>
     <span id="miniBar" class="miniBar"></span>
@@ -169,9 +178,9 @@
       <button id="gestureToggle" class="switch" role="switch" aria-label="터치 동작 사용"><i></i></button>
     </div>
     <div class="panel">
-      <p class="setNote first">썸네일 한 번 터치: 재생/정지<br>썸네일 왼쪽/오른쪽 두 번 터치: 뒤로/앞으로 건너뛰기<br>재생 화면 좌우로 밀기: 이전/다음 트랙<br>재생 화면 아래로 밀기: 목록, 위로 밀기: 파일 리스트<br>목록 화면 오른쪽으로 밀기: 뒤로 가기<br>북마크 왼쪽으로 밀기: 삭제<br>배속 버튼 좌우로 밀기: 0.05배씩 속도 변경<br>아래쪽 창 아래로 밀기: 닫기</p>
-      <p class="setNote">스위치와 상관없이 항상 쓸 수 있는 동작<br>배속 버튼 한 번 터치: 재생 속도 조절 창 (슬라이더·−/+·1.0x/1.5x/2.0x)</p>
-      <p id="gestureManage" class="setNote" hidden>파일·폴더 길게 누르기: 태그 편집·이름 바꾸기·삭제 메뉴<br>폴더 길게 누르기 &gt; 폴더 안 트랙 태그 편집: 여러 트랙 한꺼번에 편집 (앨범아트가 트랙마다 다르면 반씩 나눠 표시)<br>자세히 보기(ⓘ)에서 태그 영역이나 연필 버튼 터치: 이 트랙만 / 폴더 전체 수정 선택</p>
+      <p class="setNote first">썸네일 한 번 터치: 재생/정지<br>썸네일 왼쪽/오른쪽 두 번 터치: 뒤로/앞으로 건너뛰기<br>재생 화면 좌우로 밀기: 이전/다음 트랙<br>재생 화면 아래로 밀기: 목록, 위로 밀기: 파일 리스트<br>목록 화면 좌우로 밀기: 탭 이동 (재생목록 다음은 다시 기록)<br>하위 폴더에서 오른쪽으로 밀기: 상위 폴더<br>기록 달력 위에서 좌우로 밀기: 이전/다음 달<br>북마크 왼쪽으로 밀기: 삭제<br>배속 버튼 좌우로 밀기: 0.05배씩 속도 변경<br>아래쪽 창 아래로 밀기: 닫기</p>
+      <p class="setNote">스위치와 상관없이 항상 쓸 수 있는 동작<br>배속 버튼 한 번 터치: 재생 속도 조절 창 (슬라이더·−/+·1.0x/1.5x/2.0x)<br>목록 맨 위에서 아래로 당기기: 새로고침 (태그를 고친 뒤 바로 반영)<br>재생목록의 ≡ 끌기: 순서 바꾸기</p>
+      <p id="gestureManage" class="setNote" hidden>파일·폴더 길게 누르기: 태그 편집·이름 바꾸기·삭제 메뉴<br>폴더 길게 누르기 &gt; 폴더 안 트랙 태그 편집: 여러 트랙 한꺼번에 편집 (앨범아트가 트랙마다 다르면 반씩 나눠 표시)<br>폴더 길게 누르기 &gt; 여러 폴더 골라서 태그 편집: 폴더 여러 개를 골라 한꺼번에 편집<br>자세히 보기(ⓘ)에서 태그 영역이나 연필 버튼 터치: 이 트랙만 / 폴더 전체 수정 선택</p>
     </div>
 
     <h2 class="sec">앱 정보</h2>
@@ -200,6 +209,7 @@
 </section>
 
 <div id="toast" class="toast" hidden></div>
+<div id="ptr" class="ptr" hidden aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M20 3.5v4.5h-4.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 
 <!-- 파일 자세히 보기 -->
 <div id="info" class="dim bottom" hidden>
@@ -315,7 +325,7 @@
       </div>
       <div id="tagFields" class="tagFields"></div>
       <div id="tagBatch" class="tagBatch" hidden>
-        <label class="check"><input type="checkbox" id="tagNumber"> 트랙 번호를 파일 순서대로 매기기 (1/N, 2/N…)</label>
+        <label class="check"><input type="checkbox" id="tagNumber"> <span id="tagNumberText">트랙 번호를 파일 순서대로 매기기 (1/N, 2/N…)</span></label>
         <label class="check"><input type="checkbox" id="tagFromName"> 제목을 파일 이름으로 채우기</label>
       </div>
       <p id="tagError" class="error" hidden></p>
@@ -365,7 +375,8 @@
       <button id="excerptClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
     <canvas id="excerptCanvas" width="1080" height="1080"></canvas>
-    <div class="excerptOption"><span>글꼴</span><div id="excerptFonts" class="chips"></div></div>
+    <div class="excerptOption"><span>글꼴</span><div class="fontPickWrap"><select id="excerptFont" class="fontPick" aria-label="메모 글꼴"></select></div></div>
+    <div class="excerptOption"><span>정렬</span><div id="excerptAligns" class="chips"></div></div>
     <div class="excerptOption"><span>크기</span><div id="excerptSize" class="stepper"><button aria-label="글자 크기 줄이기"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b aria-live="polite"></b><button aria-label="글자 크기 키우기"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><span class="gap">굵기</span><div id="excerptWeight" class="stepper"><button aria-label="굵기 줄이기"><svg viewBox="0 0 24 24"><path d="M14.5 6 8.5 12l6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><b aria-live="polite"></b><button aria-label="굵기 키우기"><svg viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div>
     <div class="excerptOption"><span>배경</span><div id="excerptBgs" class="chips"></div></div>
     <input id="excerptFile" type="file" accept="image/*" hidden>

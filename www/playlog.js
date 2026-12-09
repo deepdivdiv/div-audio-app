@@ -13,6 +13,7 @@
     e.s += sec;
     if (started) e.n += 1;
     if (info.t) e.t = info.t;
+    e.l = Date.now();
   }
 
   // 재생 서비스가 모아 둔 기록(e: { s, n, t, al, ar, p })을 그날 기록에 합친다. 태그 정보는 새 값으로 고친다.
@@ -22,6 +23,24 @@
     cur.s += Number(e.s) || 0;
     cur.n += Number(e.n) || 0;
     for (const k of ['t', 'al', 'ar', 'p']) if (e[k]) cur[k] = e[k];
+    if (Number(e.l) > (cur.l || 0)) cur.l = Number(e.l);
+  }
+
+  // 최근 들은 트랙. months = [[YYYY-MM, 그 달 기록]]. 시각(l)이 없는 예전 기록은 그날 정오로 본다.
+  function recent(months, limit) {
+    const map = new Map();
+    for (const [mk, month] of months) {
+      const [y, m] = mk.split('-').map(Number);
+      for (const [dd, day] of Object.entries(month || {})) {
+        const noon = new Date(y, m - 1, Number(dd), 12).getTime();
+        for (const [uri, e] of Object.entries(day || {})) {
+          if (e.s < MIN_SEC) continue;
+          const at = e.l || noon, cur = map.get(uri);
+          if (!cur || at > cur.at) map.set(uri, { uri, ...e, at });
+        }
+      }
+    }
+    return [...map.values()].sort((a, b) => b.at - a.at).slice(0, limit || 10);
   }
 
   const counted = day => Object.entries(day || {}).filter(([, e]) => e.s >= MIN_SEC).map(([uri, e]) => ({ uri, ...e }));
@@ -88,7 +107,7 @@
     return m ? `${m}분` : '1분 미만';
   }
 
-  const api = { MIN_SEC, monthKey, dayKey, add, merge, dayStats, monthStats, yearStats, duration };
+  const api = { MIN_SEC, monthKey, dayKey, add, merge, recent, dayStats, monthStats, yearStats, duration };
   root.PlayLog = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

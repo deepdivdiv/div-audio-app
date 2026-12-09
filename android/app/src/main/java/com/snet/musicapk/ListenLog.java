@@ -17,7 +17,7 @@ import org.json.JSONObject;
 /**
  * 재생 기록. 화면(WebView)은 꺼져 있거나 뒤에 있으면 재생 상태를 받지 못해서 기록이 빠진다.
  * 그래서 늘 돌고 있는 재생 서비스가 들은 시간을 직접 모아 두고, 화면이 열릴 때 가져가게 한다.
- * 형식: { "YYYY-MM-DD": { uri: { s: 들은 초, n: 재생 횟수, t: 제목, al: 앨범, ar: 아티스트, p: 목록 경로 } } }
+ * 형식: { "YYYY-MM-DD": { uri: { s: 들은 초, n: 재생 횟수, t: 제목, al: 앨범, ar: 아티스트, p: 목록 경로, l: 마지막으로 들은 시각(ms) } } }
  */
 final class ListenLog {
 
@@ -103,6 +103,8 @@ final class ListenLog {
             e.put("al", album);
             e.put("ar", artist);
             e.put("p", folder);
+            // 마지막으로 들은 시각. 기록 화면의 '최근 들은 트랙' 순서에 쓴다.
+            e.put("l", System.currentTimeMillis());
         } catch (JSONException ignored) {
             // 기록 하나를 놓칠 뿐이다.
         }
