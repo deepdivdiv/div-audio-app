@@ -1068,15 +1068,20 @@ public class MusicPlayerPlugin extends Plugin {
         String folder = call.getString("folder", "");
         JSONArray uris = call.getArray("uris");
         JSObject positions = new JSObject();
+        JSONArray done = new JSONArray();
         for (int i = 0; uris != null && i < uris.length(); i++) {
             String uri = uris.optString(i);
             long position = store.position(uri);
             if (position > 0) {
                 positions.put(uri, position);
             }
+            if (store.done(uri)) {
+                done.put(uri);
+            }
         }
         JSObject result = new JSObject();
         result.put("positions", positions);
+        result.put("done", done);
         String last = store.lastUri(folder);
         if (last != null) {
             result.put("uri", last);

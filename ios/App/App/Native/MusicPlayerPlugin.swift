@@ -484,11 +484,13 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let folder = call.getString("folder", "")
         let uris = call.options["uris"] as? [String] ?? []
         var positions: [String: Any] = [:]
+        var done: [String] = []
         for uri in uris {
             let p = resume.position(uri)
             if p > 0 { positions[uri] = Int(p) }
+            if resume.done(uri) { done.append(uri) }
         }
-        var result: [String: Any] = ["positions": positions]
+        var result: [String: Any] = ["positions": positions, "done": done]
         if let last = resume.lastUri(folder) { result["uri"] = last }
         if let lastFolder = resume.lastFolder() { result["lastFolder"] = lastFolder }
         call.resolve(result)

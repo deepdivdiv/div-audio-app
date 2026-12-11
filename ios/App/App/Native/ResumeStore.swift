@@ -19,13 +19,20 @@ final class ResumeStore {
     func save(folder: String?, uri: String, position: Int64, duration: Int64, nextUri: String?) {
         let kept = ResumeStore.positionToKeep(position, duration)
         if kept > 0 { prefs.set(NSNumber(value: kept), forKey: "p:" + uri) } else { prefs.removeObject(forKey: "p:" + uri) }
+        if ResumeStore.finished(position, duration) { prefs.set(true, forKey: "d:" + uri) }
         if let folder = folder {
             prefs.set(ResumeStore.finished(position, duration) && nextUri != nil ? nextUri! : uri, forKey: "f:" + folder)
             prefs.set(folder, forKey: "last")
         }
     }
 
-    func clear(_ uri: String) { prefs.removeObject(forKey: "p:" + uri) }
+    func clear(_ uri: String) {
+        prefs.removeObject(forKey: "p:" + uri)
+        prefs.set(true, forKey: "d:" + uri)
+    }
+
+    /// 끝까지 들은 적이 있는 곡. 목록에 '완료'로 표시한다.
+    func done(_ uri: String) -> Bool { prefs.bool(forKey: "d:" + uri) }
 
     func rememberFolder(_ folder: String) { prefs.set(folder, forKey: "last") }
 

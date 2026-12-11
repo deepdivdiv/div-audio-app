@@ -78,6 +78,7 @@
     <button id="plPickCancel" class="pill">취소</button>
     <span id="plPickCount" class="sub ellipsis"></span>
     <button id="plPickAll" class="pill">모두 선택</button>
+    <button id="plPickRename" class="pill" hidden>이름 바꾸기</button>
     <button id="plPickDelete" class="pill danger">삭제</button>
   </div>
   <div id="mini" class="mini" hidden>
@@ -121,7 +122,7 @@
   </div>
 
   <input id="trackSeek" class="seek" type="range" min="0" max="1000" value="0" aria-label="현재 파일 위치">
-  <div class="times"><span id="timeCur">00:00</span><span id="timeDur">00:00</span></div>
+  <div class="times"><span id="timeCur">00:00</span><button id="timeDur" class="timeDur" aria-label="전체 길이와 남은 시간 바꾸기">00:00</button></div>
 
   <div class="controls">
     <button id="btnPrev" class="ctl" aria-label="이전 트랙"><svg viewBox="0 0 24 24"><path d="M5 4h2.6v16H5zM20 4v16L8.6 12z" fill="currentColor"/></svg></button>
@@ -206,6 +207,7 @@
     <h1 id="sheetTitle"></h1>
     <span class="spacer"></span>
     <button id="btnCollMarks" class="icon" aria-label="이 재생목록의 북마크" hidden><svg viewBox="0 0 24 24"><rect x="3.5" y="3" width="14" height="18" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3h4.5v8.5l-2.25-1.6L12 11.5z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="M7.5 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    <button id="btnCollMenu" class="icon" aria-label="재생목록 메뉴" hidden></button>
     <button id="btnAddAll" class="icon" aria-label="전체를 재생목록에 추가" hidden><svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     <button id="btnPlayAll" class="pill" hidden>이어듣기</button>
     <button id="btnImportSheet" class="pill" hidden>들여오기</button>
@@ -406,6 +408,29 @@
   </div>
 </div>
 
+<!-- 북마크 여러 개를 이미지로: 폴더마다 1부, 2부… 한 장씩, 길이는 내용만큼 -->
+<div id="guideMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="북마크 이미지로 내보내기">
+    <div class="infoHead">
+      <div class="text">
+        <div class="name">이미지로 내보내기</div>
+        <div id="guideCount" class="sub"></div>
+      </div>
+      <button id="guideClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div id="guidePages" class="chips scroll guidePages"></div>
+    <div id="guideView" class="guideView"><canvas id="guideCanvas" width="1080" height="1080"></canvas></div>
+    <div class="excerptOption guideOpt"><span>나누기</span><div id="guideSplit" class="chips"></div></div>
+    <div class="excerptOption guideOpt"><span>배경</span><div id="guideBgs" class="chips"></div></div>
+    <div id="guideColors" class="guideColors"></div>
+    <input id="guideFile" type="file" accept="image/*" hidden>
+    <div class="exportActions">
+      <button id="guideSave" class="cta">모두 저장</button>
+      <button id="guideShare" class="cta ghost">이 장 공유</button>
+    </div>
+  </div>
+</div>
+
 <!-- 오픈소스 라이선스 -->
 <div id="licenses" class="dim bottom" hidden>
   <div class="infoPanel" role="dialog" aria-label="오픈소스 라이선스">
@@ -432,6 +457,7 @@
     <div class="exportActions">
       <button id="exportSave" class="cta">파일로 저장</button>
       <button id="exportShare" class="cta ghost">공유하기</button>
+      <button id="exportImage" class="cta ghost">이미지로</button>
     </div>
   </div>
 </div>

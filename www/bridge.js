@@ -107,7 +107,7 @@
   function persist() {
     if (!q[i] || !queueFolder) return;
     const r = R(), done = pos >= q[i].duration - 3000;
-    if (done) delete r.p[q[i].uri]; else r.p[q[i].uri] = pos;
+    if (done) { delete r.p[q[i].uri]; (r.d || (r.d = {}))[q[i].uri] = 1; } else r.p[q[i].uri] = pos;
     r.f[queueFolder] = done && q[i + 1] ? q[i + 1].uri : q[i].uri;
     r.last = queueFolder;
     localStorage.setItem('__mockResume', JSON.stringify(r));
@@ -192,7 +192,7 @@
     getResume: async (folder, uris) => {
       const r = R(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
-      return { uri: r.f[folder], positions, lastFolder: r.last };
+      return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
     },
     setSleep: async (delay, end) => { sleepAt = delay ? Date.now() + delay : 0; sleepEnd = !!end; emit(); },
     setRepeat: async mode => { repeat = mode; window.__repeat = mode; },

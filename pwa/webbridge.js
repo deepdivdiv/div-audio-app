@@ -725,7 +725,7 @@
     const t = q[qi];
     if (!t || !queueFolder) return;
     const r = readResume(), pos = positionMs(), dur = durationMs(), done = dur > 0 && pos >= dur - 3000;
-    if (done) delete r.p[t.uri]; else if (pos > 0) r.p[t.uri] = Math.round(pos);
+    if (done) { delete r.p[t.uri]; (r.d || (r.d = {}))[t.uri] = 1; } else if (pos > 0) r.p[t.uri] = Math.round(pos);
     r.f[queueFolder] = done && q[qi + 1] ? q[qi + 1].uri : t.uri;
     r.last = queueFolder;
     try { localStorage.setItem(RESUME_KEY, JSON.stringify(r)); } catch (e) { /* 저장 공간 부족 */ }
@@ -880,7 +880,7 @@
     getResume: async (folder, uris) => {
       const r = readResume(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
-      return { uri: r.f[folder], positions, lastFolder: r.last };
+      return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
     },
     setSleep: async (delay, endOfTrack) => {
       clearTimeout(sleepTimer);
