@@ -655,7 +655,7 @@
 
   // ---------------------------------------------------------------- 재생
   let audio = null, q = [], qi = 0, playing = false, wantPlay = false, loading = false, speed = 1, queueFolder = null, loadToken = 0;
-  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0;
+  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0, repeat = 'off';
   let stateCb = () => {}, errCb = () => {}, busyCb = () => {};
   const SILENT = (() => {
     const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, s) => { for (let i = 0; i < 4; i++) b[o + i] = s.charCodeAt(i); };
@@ -691,7 +691,10 @@
       if (!isTrackSrc()) return;
       emit();
       if (sleepEnd) { sleepEnd = false; playing = false; emit(); return; }
+      if (repeat === 'single') { playing = false; emit(); return; }
+      if (repeat === 'one') { audio.currentTime = 0; doPlay(); return; }
       if (qi < q.length - 1) load(qi + 1, 0, true);
+      else if (repeat === 'all') load(0, 0, true);
       else { playing = false; emit(); }
     });
     audio.addEventListener('error', () => { if (isTrackSrc()) { playing = false; errCb(); emit(); } });
@@ -886,6 +889,7 @@
       if (delay) sleepTimer = setTimeout(() => { sleepAt = 0; if (audio) audio.pause(); playing = false; emit(); }, delay);
       emit();
     },
+    setRepeat: async mode => { repeat = mode; },
     play: async () => {
       wantPlay = true;
       if (loading) return;

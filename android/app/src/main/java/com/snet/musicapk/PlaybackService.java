@@ -42,6 +42,8 @@ public class PlaybackService extends MediaSessionService {
     /** 재생 중인 목록의 이름과 곡 길이. 위젯이 폴더 이름과 폴더 진행률을 보여줄 때 쓴다. */
     static volatile String queueName;
     static volatile long[] queueDurations;
+    /** 한 곡만 재생: 곡이 끝나면 다음 곡으로 넘어가지 않고 멈춘다. 반복은 플레이어의 repeatMode가 맡는다. */
+    static volatile boolean playOnce;
 
     private MediaSession session;
     private ExoPlayer exo;
@@ -163,10 +165,17 @@ public class PlaybackService extends MediaSessionService {
         sleepAtEnd = endOfTrack;
         if (exo != null) {
             exo.setVolume(1f);
-            exo.setPauseAtEndOfMediaItems(endOfTrack);
+            exo.setPauseAtEndOfMediaItems(endOfTrack || playOnce);
         }
         if (sleepDeadline != 0) {
             main.post(sleepTick);
+        }
+    }
+
+    /** 한 곡만 재생을 켜고 끈 뒤 곡 끝에서 멈출지 다시 정한다. */
+    void applyPlayOnce() {
+        if (exo != null) {
+            exo.setPauseAtEndOfMediaItems(sleepAtEnd || playOnce);
         }
     }
 
@@ -215,6 +224,7 @@ public class PlaybackService extends MediaSessionService {
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build();
         exo.addListener(listener);
+        exo.setPauseAtEndOfMediaItems(playOnce);
         // 알림·퀵패널의 미디어 카드를 누르면 앱의 재생 화면을 연다.
         session = new MediaSession.Builder(this, exo)
             .setCallback(new Callback())

@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setRepeat", "setEq", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -466,6 +466,11 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
             self.emitState()
             call.resolve()
         }
+    }
+
+    @objc func setRepeat(_ call: CAPPluginCall) {
+        let mode = call.getString("mode", "off")
+        onMain { self.player.repeatMode = mode; call.resolve() }
     }
 
     @objc func setEq(_ call: CAPPluginCall) {

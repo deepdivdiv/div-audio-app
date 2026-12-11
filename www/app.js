@@ -49,7 +49,22 @@
   // ---- 화면 전환 ----
   const BOTTOM_SHEETS = { info: () => closeInfo() };
   function closeBottom(id) { (BOTTOM_SHEETS[id] || (() => { $(id).hidden = true; }))(); }
-  function show(id) { for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id; rememberUi(); }
+  function show(id) {
+    if (id === 'player') rememberReturn();
+    for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id;
+    rememberUi();
+  }
+  // 재생 화면에 들어오기 직전에 보던 목록. 재생 화면에서 나가면 그 목록으로 돌아간다.
+  // 재생 화면에서 연 파일·북마크 리스트는 재생 화면의 일부라서 기억하지 않는다.
+  let returnTo = null;
+  function rememberReturn() {
+    if (!uiReady) return;
+    if (!$('folders').hidden) {
+      returnTo = { screen: 'folders', scroll: { browseList: $('browseList').scrollTop, libList: $('libList').scrollTop } };
+    } else if (!$('sheet').hidden && (sheetMode === 'coll' || sheetMode === 'collMarks') && sheetColl) {
+      returnTo = { screen: 'sheet', mode: sheetMode, coll: sheetColl, scroll: $('sheetList').scrollTop };
+    }
+  }
 
   // ---- 보던 화면 기억 ----
   // 플립을 접거나 펴면 시스템이 앱 화면을 다시 만들어 페이지가 새로 뜬다. 그때 보던 화면으로 돌아가려고 남긴다.
@@ -61,7 +76,7 @@
     uiTimer = setTimeout(() => {
       const screen = ['folders', 'player', 'sheet', 'settings'].find(s => !$(s).hidden);
       save('ui', {
-        screen, sheetMode, coll: sheetMode === 'coll' && sheetColl ? sheetColl.path : null,
+        screen, sheetMode, coll: (sheetMode === 'coll' || sheetMode === 'collMarks') && sheetColl ? sheetColl.path : null,
         path: browsing ? browsing.path : null,
         scroll: { browseList: $('browseList').scrollTop, libList: $('libList').scrollTop },
       });
@@ -71,11 +86,11 @@
   async function restoreUi(ui) {
     if (!ui || ui.screen === 'player') return;
     if (ui.screen === 'settings') { openSettings(); return; }
-    if (ui.screen === 'sheet' && ui.sheetMode === 'coll' && ui.coll) {
+    if (ui.screen === 'sheet' && (ui.sheetMode === 'coll' || ui.sheetMode === 'collMarks') && ui.coll) {
       const coll = await collectionByPath(ui.coll).catch(() => null);
-      if (coll) { openCollection(coll); return; }
+      if (coll) { openCollection(coll); if (ui.sheetMode === 'collMarks') openSheet('collMarks'); return; }
     }
-    if (ui.screen === 'sheet' && ui.sheetMode && ui.sheetMode !== 'coll' && folder) { openSheet(ui.sheetMode); return; }
+    if (ui.screen === 'sheet' && ui.sheetMode && ui.sheetMode !== 'coll' && ui.sheetMode !== 'collMarks' && folder) { openSheet(ui.sheetMode); return; }
     if (libTab === 'folder') {
       if (!(await browse(ui.path || '')) && ui.path) await browse('');
     } else await renderLibrary();
@@ -113,12 +128,19 @@
     const t = track(); if (!t) return;
     $('folderName').textContent = folder.name;
     $('trackTitle').textContent = t.title;
-    $('trackAlbum').textContent = folder.name;
+    // 제목 아래 줄: 아티스트만. 태그를 읽기 전에는 목록에 있던 정보로 먼저 채운다. 아티스트가 없으면 비워 둔다.
+    $('trackAlbum').textContent = t.artist || '';
+    nowArtist = t.artist || '';
+    renderMini();
     const token = ++artToken;
     B.getArt(t.uri).catch(() => null).then(url => { if (token === artToken) setArt(url); });
     tagsOf(t.uri).then(info => {
-      const album = info && info.tags.find(x => x.label === '앨범');
-      if (token === artToken && album) $('trackAlbum').textContent = album.value;
+      const tag = label => { const x = info && info.tags.find(y => y.label === label); return x && x.value ? x.value : ''; };
+      if (token === artToken) {
+        $('trackAlbum').textContent = tag('아티스트') || t.artist || '';
+        nowArtist = tag('아티스트') || t.artist || '';
+        renderMini();
+      }
       tagLog(t.uri, info);
     });
   }
@@ -130,8 +152,9 @@
     folder: '<svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.7 0 1.3.3 1.8.8l1 1.2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" fill="currentColor"/></svg>',
     zip: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 4v2h2v2h-2v2h2v2h-2v3h2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
     track: `<svg viewBox="0 0 24 24"><path d="${NOTE}" fill="currentColor"/></svg>`,
-    star: '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
-    starOn: '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z" fill="currentColor"/></svg>',
+    // 살짝 통통한 별: 꼭짓점을 둥글게 다듬는다.
+    star: '<svg viewBox="0 0 24 24"><path d="M12 4.2l2.35 4.76 5.25.77-3.8 3.7.9 5.23L12 16.2l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>',
+    starOn: '<svg viewBox="0 0 24 24"><path d="M12 4.2l2.35 4.76 5.25.77-3.8 3.7.9 5.23L12 16.2l-4.7 2.46.9-5.23-3.8-3.7 5.25-.77z" fill="currentColor" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/></svg>',
     info: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></svg>',
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
@@ -217,12 +240,27 @@
     return b;
   }
   function closeSheet() {
+    // 재생목록의 북마크 리스트는 그 재생목록으로 돌아간다.
+    if (sheetMode === 'collMarks' && sheetColl) { sheetMode = 'coll'; renderSheet(); rememberUi(); return; }
+    if (sheetMode === 'coll' && collBack === 'favs') { collBack = null; openSheet('favs'); return; }
     if (sheetMode === 'coll') {
       show('folders');
       if (playlistsShown()) { const keep = $('libList').scrollTop; renderPlaylists(); $('libList').scrollTop = keep; }
       return;
     }
-    if (sheetMode === 'favs') { if (browsing && libTab === 'folder') renderBrowser(); show('folders'); } else show('player');
+    if (sheetMode === 'favs') {
+      if (browsing && libTab === 'folder') renderBrowser();
+      show('folders');
+      // 즐겨찾기에서 별을 뺐을 수 있으니 앨범 목록의 별을 맞춘다.
+      if (libTab === 'albums' && !libQuery) {
+        const set = albumFavs();
+        for (const li of $('libList').querySelectorAll('li.albumItem')) {
+          const b = li.querySelector('.albumStar'), on = set.has(li.dataset.fav);
+          b.innerHTML = ICONS[on ? 'starOn' : 'star'];
+          b.classList.toggle('on', on);
+        }
+      }
+    } else show('player');
   }
   function fmtSize(n) {
     if (n >= 1073741824) return (n / 1073741824).toFixed(1) + 'GB';
@@ -382,13 +420,16 @@
     stopPicking();
     editFoldersTags(dirs);
   };
+  let nowArtist = ''; // 재생 중인 트랙의 아티스트(태그)
   function renderMini() {
     const t = track();
     $('mini').hidden = !t;
     if (!t) return;
     const total = folderTotal();
     $('miniTitle').textContent = t.title;
-    $('miniFolder').textContent = folder.name;
+    // 아랫줄: 아티스트명. 없으면 트랙이 들어 있는 폴더 이름(모르면 재생 중인 목록 이름)
+    const dirName = (t.dir || '').split('/').filter(Boolean).pop();
+    $('miniFolder').textContent = nowArtist || (folder.virtual ? dirName : folder.name) || folder.name;
     $('miniBar').style.width = (total ? folderPos() / total * 100 : 0) + '%';
     $('miniIcon').setAttribute('d', playing ? PAUSE : PLAY);
   }
@@ -876,8 +917,8 @@
   // ---- 라이브러리: 트랙, 앨범, 아티스트, 재생목록 ----
   const L = window.LibUtil;
   const TABS = [['history', '기록'], ['folder', '폴더'], ['songs', '트랙'], ['albums', '앨범'], ['artists', '아티스트'], ['playlists', '재생목록']];
-  const SORT_NAMES = { name: '이름순', added: '최근 추가순', year: '발매순', count: '트랙 많은순' };
-  const SORT_ORDER = { songs: ['name', 'added'], albums: ['name', 'added', 'year'], artists: ['name', 'count'] };
+  const SORT_NAMES = { name: '이름순', added: '최근 추가순', year: '발매순', count: '트랙 많은순', fav: '즐겨찾기순' };
+  const SORT_ORDER = { songs: ['name', 'added'], albums: ['name', 'added', 'year', 'fav'], artists: ['name', 'count'] };
   const CHUNK = 120;
   let libTab = load('libTab', 'folder');
   if (!TABS.some(t => t[0] === libTab)) libTab = 'playlists'; // 장르 탭은 재생목록으로 바뀌었다.
@@ -914,6 +955,7 @@
     libTab = key;
     save('libTab', key);
     if (key !== 'folder') stopPicking();
+    if (key !== 'playlists') stopPlPick();
     renderTabs();
     if (quiet) { libraryVisible(key !== 'folder'); return; }
     if (key === 'folder') {
@@ -942,17 +984,42 @@
   function songRow(t, i, coll) {
     const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.artist)} · ${L.label(t.album)}`, onTap: () => playFrom(coll, i) });
     li.append(action('info', '자세히 보기', () => openInfo(t)));
+    li.dataset.uri = t.uri;
     if (track() && track().uri === t.uri) li.classList.add('on');
     return li;
   }
-  function albumCard(a) {
-    const li = el('li'), b = el('button', 'albumCard');
+  // ---- 앨범 즐겨찾기 ----
+  // 앨범 이름과 아티스트로 기억한다. 미디어 목록을 다시 만들어 앨범 번호가 바뀌어도 그대로 남는다.
+  const albumFavKey = a => `${a.name}\u0001${a.artist}`;
+  const albumFavs = () => new Set(load('albumFavs', []));
+  function toggleAlbumFav(a) {
+    const set = albumFavs(), k = albumFavKey(a);
+    if (set.has(k)) set.delete(k); else set.add(k);
+    save('albumFavs', [...set]);
+    return set.has(k);
+  }
+  function albumCard(a, i, favSet) {
+    const li = el('li', 'albumItem'), b = el('button', 'albumCard');
+    li.dataset.fav = albumFavKey(a);
     const tile = el('span', 'tile track');
     tile.innerHTML = ICONS.track;
     watchThumb(tile, a.tracks[0].uri, 360);
     b.append(tile, el('div', 'name ellipsis', a.name), el('div', 'sub ellipsis', `${a.artist} · 트랙 ${a.tracks.length}개`));
     b.onclick = () => openCollection(makeCollection('album', a));
-    li.append(b);
+    // 앨범아트 오른쪽 아래(5시 방향)에 즐겨찾기 별
+    const on = (favSet || albumFavs()).has(albumFavKey(a));
+    const box = el('div', 'albumStarBox');
+    const star = action(on ? 'starOn' : 'star', '앨범 즐겨찾기', e => {
+      e.stopPropagation();
+      const now = toggleAlbumFav(a);
+      star.innerHTML = ICONS[now ? 'starOn' : 'star'];
+      star.classList.toggle('on', now);
+      toast(now ? `'${a.name}' 즐겨찾기에 추가했습니다.` : `'${a.name}' 즐겨찾기에서 뺐습니다.`);
+    });
+    star.classList.add('albumStar');
+    star.classList.toggle('on', on);
+    box.append(star);
+    li.append(b, box);
     return li;
   }
   function groupRow(kind, g) {
@@ -989,7 +1056,11 @@
       const coll = songCollection(libItems);
       libRender = (t, i) => songRow(t, i, coll);
     } else if (tab === 'albums') {
-      libItems = L.albums(tracks, sort); unit = '앨범'; libRender = albumCard;
+      // 즐겨찾기순: 즐겨찾기한 앨범을 이름순으로 먼저, 나머지를 이름순으로 뒤에
+      const favSet = albumFavs();
+      libItems = L.albums(tracks, sort === 'fav' ? 'name' : sort); unit = '앨범';
+      if (sort === 'fav') libItems = [...libItems.filter(a => favSet.has(albumFavKey(a))), ...libItems.filter(a => !favSet.has(albumFavKey(a)))];
+      libRender = (a, i) => albumCard(a, i, favSet);
     } else {
       libItems = L.collection(tracks, 'artist', sort); unit = '아티스트';
       libRender = g => groupRow('artist', g);
@@ -1041,8 +1112,9 @@
     if (await B.requestAudio()) { library = null; renderLibrary(); }
     else toast('설정에서 음악 접근을 허용해 주세요.');
   };
+  let collBack = null; // 'favs': 즐겨찾기 목록에서 연 앨범이라 닫으면 즐겨찾기로 돌아간다.
   function openCollection(coll) {
-    sheetColl = coll; sheetMode = 'coll';
+    sheetColl = coll; sheetMode = 'coll'; collBack = null;
     renderSheet();
     show('sheet');
   }
@@ -1079,12 +1151,27 @@
     const ul = $('libList'), list = playlists();
     ul.className = 'list noRail'; ul.textContent = ''; ul.scrollTop = 0;
     libItems = []; libShown = 0;
-    $('libCount').textContent = `재생목록 ${list.length}개` + (list.length > 1 ? ' · ≡ 끌어서 순서 변경' : '');
+    if (plPick) for (const id of [...plPick]) if (!list.some(x => x.id === id)) plPick.delete(id);
+    if (plPick && !list.length) plPick = null;
+    ul.classList.toggle('picking', !!plPick);
+    renderPlPickBar();
+    $('libCount').textContent = `재생목록 ${list.length}개` + (plPick ? '' : list.length > 1 ? ' · ≡ 끌어서 순서 변경 · 꾹 눌러 여러 개 선택' : list.length ? ' · 꾹 눌러 선택' : '');
     const add = row({ tile: 'plus', name: '새 재생목록', onTap: () => createPlaylist(p => { renderPlaylists(); const c = playlistCollection(p); openCollection(c); openPicker(c); }) });
     add.classList.add('newRow');
-    ul.append(add);
+    if (!plPick) ul.append(add);
     for (const p of list) {
-      const li = row({ tile: 'playlist', thumb: p.tracks.length ? p.tracks[0].uri : null, name: p.name, sub: `트랙 ${p.tracks.length}개 · ${fmt(plTotal(p))}`, onTap: () => openCollection(playlistCollection(p)) });
+      const li = row({ tile: 'playlist', thumb: p.tracks.length ? p.tracks[0].uri : null, name: p.name, sub: `트랙 ${p.tracks.length}개 · ${fmt(plTotal(p))}`, onTap: () => (plPick ? togglePlPick(p.id, li) : openCollection(playlistCollection(p))) });
+      if (plPick) {
+        // 고르는 중: 메뉴와 손잡이 대신 체크 표시
+        const mark = el('span', 'pickMark');
+        mark.innerHTML = ICONS.check;
+        li.append(mark);
+        li.classList.add('pickable');
+        li.classList.toggle('picked', plPick.has(p.id));
+        ul.append(li);
+        continue;
+      }
+      onLongPress(li, () => { if (!plPick) startPlPick(p.id); });
       li.append(action('more', '재생목록 메뉴', () => openPlaylistMenu(p)));
       if (list.length > 1) {
         li.classList.add('plRow');
@@ -1104,6 +1191,50 @@
     }
     if (!list.length) ul.append(el('li', 'histNone', '아직 재생목록이 없습니다.'));
   }
+  // ---- 재생목록 여러 개 골라서 삭제 ----
+  // 재생목록을 꾹 누르면 고르기가 시작된다. 누를 때마다 고르고 풀고, 아래 막대에서 한꺼번에 지운다.
+  let plPick = null; // 고른 재생목록 id: Set
+  function startPlPick(first) {
+    plPick = new Set(first ? [first] : []);
+    const keep = $('libList').scrollTop;
+    renderPlaylists();
+    $('libList').scrollTop = keep;
+  }
+  function stopPlPick() {
+    if (!plPick) return;
+    plPick = null;
+    if (playlistsShown()) { const keep = $('libList').scrollTop; renderPlaylists(); $('libList').scrollTop = keep; } else renderPlPickBar();
+  }
+  function togglePlPick(id, li) {
+    if (plPick.has(id)) plPick.delete(id); else plPick.add(id);
+    li.classList.toggle('picked', plPick.has(id));
+    renderPlPickBar();
+  }
+  function renderPlPickBar() {
+    $('plPickBar').hidden = !plPick;
+    if (!plPick) return;
+    const all = playlists();
+    $('plPickCount').textContent = plPick.size ? `재생목록 ${plPick.size}개 선택` : '지울 재생목록을 누르세요';
+    $('plPickDelete').disabled = !plPick.size;
+    $('plPickAll').textContent = all.length && all.every(p => plPick.has(p.id)) ? '선택 해제' : '모두 선택';
+  }
+  $('plPickCancel').onclick = stopPlPick;
+  $('plPickAll').onclick = () => {
+    const all = playlists(), on = !all.every(p => plPick.has(p.id));
+    plPick = new Set(on ? all.map(p => p.id) : []);
+    for (const li of $('libList').querySelectorAll('li.pickable')) li.classList.toggle('picked', on);
+    renderPlPickBar();
+  };
+  $('plPickDelete').onclick = () => {
+    const before = playlists(), gone = before.filter(p => plPick.has(p.id));
+    if (!gone.length) return;
+    const names = gone.length === 1 ? `'${gone[0].name}' 재생목록을` : `재생목록 ${gone.length}개를`;
+    if (!confirm(`${names} 삭제할까요?\n트랙 파일은 지워지지 않습니다.`)) return;
+    save('playlists', before.filter(p => !plPick.has(p.id)));
+    plPick = null;
+    renderPlaylists();
+    toast(`${names} 삭제했습니다.`, '되돌리기', () => { save('playlists', before); refreshPlaylistViews(); });
+  };
   const playlistsShown = () => libTab === 'playlists' && !libQuery && !$('folders').hidden && !$('libWrap').hidden;
 
   function createPlaylist(then) {
@@ -1225,19 +1356,23 @@
     });
   }
   // ---- 재생목록 안에서 찾아 넣기 ----
-  // 폰의 음악 라이브러리에서 찾는다. 누르면 넣고, 한 번 더 누르면 뺀다. 앨범은 통째로 넣는다.
-  let pickFor = null, pickTimer = 0;
+  // 폰의 음악 라이브러리에서 고른다. 검색어가 없으면 모든 트랙을 보여 준다.
+  // 누를 때마다 고르고 풀고, 아래 '추가' 버튼으로 고른 트랙을 한꺼번에 넣는다. 앨범을 누르면 그 앨범 트랙을 모두 고른다.
+  // 고른 트랙은 검색어를 바꿔도 남아 있어서, 여러 번 검색해 모아 넣을 수 있다.
+  const PICK_CHUNK = 150;
+  let pickFor = null, pickTimer = 0, pickSel = new Map(), pickSongs = [], pickShown = 0, pickHave = new Set();
   async function openPicker(c) {
     pickFor = c.playlist;
+    pickSel = new Map();
     $('pickInput').value = '';
     $('pickMenu').hidden = false;
     renderPicker();
-    $('pickInput').focus();
     await loadLibrary();
     if (pickFor === c.playlist) renderPicker();
   }
   function closePicker() {
     pickFor = null;
+    pickSel = new Map();
     $('pickInput').blur();
     $('pickMenu').hidden = true;
     refreshPlaylistViews();
@@ -1246,51 +1381,99 @@
   $('pickInput').oninput = () => { clearTimeout(pickTimer); pickTimer = setTimeout(renderPicker, 150); };
   const pickPlaylist = () => playlists().find(x => x.id === pickFor);
   function pickNote(text) { $('pickList').append(el('li', 'histNone', text)); }
+  // 아래 막대: 고른 개수, 모두 선택, 추가
+  function renderPickAddBar() {
+    const n = pickSel.size, free = pickSongs.filter(t => !pickHave.has(t.uri));
+    $('pickSelCount').textContent = n ? `트랙 ${n}개 선택` : '넣을 트랙을 누르세요';
+    $('pickAdd').disabled = !n;
+    $('pickAdd').textContent = n ? `${n}개 추가` : '추가';
+    $('pickSelAll').disabled = !free.length;
+    $('pickSelAll').textContent = free.length && free.every(t => pickSel.has(t.uri)) ? '선택 해제' : '모두 선택';
+  }
+  function pickMark(li, on) {
+    li.classList.toggle('picked', on);
+    const b = li.querySelector('.act');
+    if (b) b.innerHTML = ICONS[on ? 'check' : 'plus'];
+  }
+  function pickSongRow(t) {
+    const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.artist)} · ${L.label(t.album)} · ${fmt(t.duration)}`, onTap: () => {
+      if (pickHave.has(t.uri)) { toast('이미 재생목록에 들어 있는 트랙입니다.'); return; }
+      if (pickSel.has(t.uri)) pickSel.delete(t.uri); else pickSel.set(t.uri, t);
+      pickMark(li, pickSel.has(t.uri));
+      renderPickAddBar();
+    } });
+    li.dataset.uri = t.uri;
+    const b = action('plus', '고르기', () => li.querySelector('.main').click());
+    li.append(b);
+    if (pickHave.has(t.uri)) { li.classList.add('inList'); b.innerHTML = ICONS.check; b.classList.add('added'); }
+    else pickMark(li, pickSel.has(t.uri));
+    return li;
+  }
+  function fillPicker(upTo) {
+    const ul = $('pickList'), end = Math.min(upTo, pickSongs.length);
+    for (; pickShown < end; pickShown++) ul.append(pickSongRow(pickSongs[pickShown]));
+  }
+  $('pickList').addEventListener('scroll', () => {
+    const ul = $('pickList');
+    if (ul.scrollTop + ul.clientHeight > ul.scrollHeight - 800) fillPicker(pickShown + PICK_CHUNK);
+  }, { passive: true });
   function renderPicker() {
     const p = pickPlaylist(), ul = $('pickList');
-    ul.textContent = '';
+    ul.textContent = ''; ul.scrollTop = 0;
+    pickSongs = []; pickShown = 0;
     if (!p) return;
+    pickHave = new Set(p.tracks.map(t => t.uri));
     $('pickSub').textContent = `${p.name} · 트랙 ${p.tracks.length}개`;
     const q = $('pickInput').value.trim();
-    if (!library) { pickNote(libDenied ? '음악 접근을 허용해야 검색할 수 있습니다.' : '불러오는 중…'); return; }
-    if (!q) { pickNote('검색어를 입력하세요.'); return; }
-    const found = L.search(library, q);
-    if (!found.songs.length && !found.albums.length) { pickNote(`'${q}' 결과가 없습니다.`); return; }
-    const have = new Set(p.tracks.map(t => t.uri));
-    if (found.albums.length) {
-      ul.append(el('li', 'secTitle', `앨범 ${found.albums.length}`));
-      for (const a of found.albums.slice(0, 10)) {
-        const all = () => a.tracks.every(t => have.has(t.uri));
-        const li = row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 트랙 ${a.tracks.length}개 전체 넣기`, onTap: () => {
-          if (all()) { toast('이 앨범의 트랙은 모두 들어 있습니다.'); return; }
-          updatePlaylist(p.id, x => { for (const t of a.tracks) if (!x.tracks.some(y => y.uri === t.uri)) x.tracks.push(snapTrack(t)); });
-          toast(`'${a.name}' 트랙 ${a.tracks.length}개를 넣었습니다.`);
-          renderPicker();
-        } });
-        li.append(action(all() ? 'check' : 'plus', '앨범 전체 넣기', () => li.querySelector('.main').click()));
-        if (all()) li.lastChild.classList.add('added');
-        ul.append(li);
+    renderPickAddBar();
+    if (!library) { pickNote(libDenied ? '음악 접근을 허용해야 트랙을 고를 수 있습니다.' : '불러오는 중…'); return; }
+    if (!q) {
+      pickSongs = L.songs(library, 'name');
+      if (!pickSongs.length) { pickNote('폰에서 음악을 찾지 못했습니다.'); renderPickAddBar(); return; }
+      ul.append(el('li', 'secTitle', `전체 트랙 ${pickSongs.length}`));
+    } else {
+      const found = L.search(library, q);
+      if (!found.songs.length && !found.albums.length) { pickNote(`'${q}' 결과가 없습니다.`); renderPickAddBar(); return; }
+      if (found.albums.length) {
+        ul.append(el('li', 'secTitle', `앨범 ${found.albums.length}`));
+        for (const a of found.albums.slice(0, 10)) {
+          const free = a.tracks.filter(t => !pickHave.has(t.uri));
+          const all = () => free.length > 0 && free.every(t => pickSel.has(t.uri));
+          const li = row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 트랙 ${a.tracks.length}개 전체 고르기`, onTap: () => {
+            if (!free.length) { toast('이 앨범의 트랙은 모두 들어 있습니다.'); return; }
+            const on = !all();
+            for (const t of free) { if (on) pickSel.set(t.uri, t); else pickSel.delete(t.uri); }
+            pickMark(li, on);
+            for (const r of ul.querySelectorAll('li[data-uri]')) if (free.some(t => t.uri === r.dataset.uri)) pickMark(r, on);
+            renderPickAddBar();
+          } });
+          li.append(action('plus', '앨범 전체 고르기', () => li.querySelector('.main').click()));
+          if (!free.length) { li.classList.add('inList'); li.lastChild.innerHTML = ICONS.check; li.lastChild.classList.add('added'); }
+          else pickMark(li, all());
+          ul.append(li);
+        }
       }
+      pickSongs = found.songs;
+      if (pickSongs.length) ul.append(el('li', 'secTitle', `트랙 ${pickSongs.length}`));
     }
-    if (found.songs.length) {
-      ul.append(el('li', 'secTitle', `트랙 ${found.songs.length}`));
-      for (const t of found.songs.slice(0, 200)) {
-        let btn = null;
-        const mark = on => { btn.innerHTML = ICONS[on ? 'check' : 'plus']; btn.classList.toggle('added', on); };
-        const toggle = () => {
-          const on = !playlists().find(x => x.id === p.id).tracks.some(y => y.uri === t.uri);
-          updatePlaylist(p.id, x => { if (on) x.tracks.push(snapTrack(t)); else x.tracks = x.tracks.filter(y => y.uri !== t.uri); });
-          mark(on);
-          $('pickSub').textContent = `${p.name} · 트랙 ${pickPlaylist().tracks.length}개`;
-        };
-        const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.album)} · ${fmt(t.duration)}`, onTap: toggle });
-        btn = action('plus', '넣기/빼기', toggle);
-        li.append(btn);
-        mark(have.has(t.uri));
-        ul.append(li);
-      }
-    }
+    fillPicker(PICK_CHUNK);
+    renderPickAddBar();
+    requestAnimationFrame(() => pickScrollBar());
   }
+  $('pickSelAll').onclick = () => {
+    const free = pickSongs.filter(t => !pickHave.has(t.uri)), on = !free.every(t => pickSel.has(t.uri));
+    for (const t of free) { if (on) pickSel.set(t.uri, t); else pickSel.delete(t.uri); }
+    for (const li of $('pickList').querySelectorAll('li[data-uri]')) if (!li.classList.contains('inList')) pickMark(li, pickSel.has(li.dataset.uri));
+    renderPickAddBar();
+  };
+  $('pickAdd').onclick = () => {
+    const p = pickPlaylist(), picked = [...pickSel.values()];
+    if (!p || !picked.length) return;
+    let added = 0;
+    updatePlaylist(p.id, x => { for (const t of picked) if (!x.tracks.some(y => y.uri === t.uri)) { x.tracks.push(snapTrack(t)); added++; } });
+    closePicker();
+    toast(`'${p.name}'에 트랙 ${added}개를 추가했습니다.`);
+  };
 
   // 아래에서 올라오는 선택 메뉴. items: [[글자, 할 일, 빨간 글씨]]
   function menuSheet(head, items) {
@@ -1413,6 +1596,8 @@
     }
     renderHistList(st);
   }
+  const RECENT_FOLDED = 3;
+  let recentOpen = false;
   function renderHistList(st) {
     for (const b of $('calGrid').querySelectorAll('.calDay')) b.classList.toggle('sel', b.dataset.day === histDay);
     const ul = $('histList'); ul.textContent = '';
@@ -1452,8 +1637,16 @@
       const prev = P.monthKey(new Date(histMonth.getFullYear(), histMonth.getMonth() - 1, 1));
       const recent = P.recent([[histKey(), monthData(histKey())], [prev, monthData(prev)]], 10);
       if (recent.length) {
+        // 처음엔 3개만 보이고, 더보기를 누르면 10개까지 펼친다.
         section('최근 들은 트랙');
-        for (const e of recent) ul.append(logRow(e, `${whenText(e.at)} · ${L.label(e.ar || e.al)}`));
+        const shown = recentOpen ? recent : recent.slice(0, RECENT_FOLDED);
+        for (const e of shown) ul.append(logRow(e, `${whenText(e.at)} · ${L.label(e.ar || e.al)}`));
+        if (recent.length > RECENT_FOLDED) {
+          const li = el('li', 'moreRow'), b = el('button', 'linkBtn', recentOpen ? '접기' : `더보기 (${recent.length - RECENT_FOLDED}개)`);
+          b.onclick = () => { const keep = $('histWrap').scrollTop; recentOpen = !recentOpen; renderHistList(monthNow()); $('histWrap').scrollTop = keep; };
+          li.append(b);
+          ul.append(li);
+        }
       }
     }
     if (!st.dayCount) { ul.append(el('li', 'histNone', '이 달에는 들은 기록이 없습니다.')); return; }
@@ -1878,6 +2071,7 @@
     $('libCount').textContent = total ? `'${q}' 검색 결과` : `'${q}' 결과가 없습니다.`;
   }
   $('btnSearch').onclick = async () => {
+    stopPlPick();
     $('searchBar').hidden = false;
     $('tabs').hidden = true;
     $('searchInput').value = ''; libQuery = '';
@@ -1894,8 +2088,36 @@
   $('searchClose').onclick = closeSearch;
   $('searchInput').oninput = () => { libQuery = $('searchInput').value; renderSearch(); };
 
-  // 재생 목록이 폴더가 아니면 라이브러리로 돌아간다.
+  // 지금 재생 중인 트랙에 밑줄(배경)을 옮긴다. 목록을 다시 그리지 않아서 스크롤이 그대로다.
+  function markPlaying(ul) {
+    const uri = track() && track().uri;
+    for (const li of ul.querySelectorAll('li[data-uri]')) li.classList.toggle('on', li.dataset.uri === uri);
+  }
+  // 재생 화면에서 나가면 트랙을 고르기 직전에 보던 목록으로 돌아간다.
+  // 그런 목록이 없으면(앱을 켜자마자 재생 화면이 열린 경우) 재생 중인 폴더나 라이브러리 탭을 연다.
   async function toList() {
+    const r = returnTo;
+    if (r && r.screen === 'sheet') {
+      const coll = r.coll.playlist ? (p => p && playlistCollection(p))(playlists().find(x => x.id === r.coll.playlist)) : r.coll;
+      if (coll) {
+        sheetColl = coll; sheetMode = r.mode;
+        renderSheet();
+        show('sheet');
+        $('sheetList').scrollTop = r.scroll || 0;
+        sheetBar();
+        return;
+      }
+    }
+    if (r && r.screen === 'folders') {
+      show('folders');
+      const sc = r.scroll || {};
+      if (!libQuery && libTab === 'folder' && browsing) renderBrowser();
+      else if (playlistsShown()) renderPlaylists();
+      else markPlaying($('libList'));
+      $('browseList').scrollTop = sc.browseList || 0;
+      $('libList').scrollTop = sc.libList || 0;
+      return;
+    }
     if (!folder.virtual) return browse(folder.path);
     if (libTab === 'folder') setTab(folder.tab); else { show('folders'); renderLibrary(); }
   }
@@ -1914,6 +2136,7 @@
     save('lastFolder', f.path);
     renderTrack(); renderProgress(); show('player');
     await B.setQueue(f.tracks, index, position, !!autoplay, f.path, f.name);
+    sendRepeat();
     adoptMarks();
   }
 
@@ -1930,13 +2153,16 @@
     const keys = folderKeys(f);
     return keys.includes(m.folder) || keys.includes(shortPath(m.folder)) || (!!m.label && keys.includes(m.label));
   }
-  function trackIndexOf(m) {
-    const i = folder.tracks.findIndex(t => sameTrack(t, m));
-    return i >= 0 ? i : folder.tracks.findIndex(t => t.title === m.title);
+  function trackIndexOf(m, g = folder) {
+    const i = g.tracks.findIndex(t => sameTrack(t, m));
+    return i >= 0 ? i : g.tracks.findIndex(t => t.title === m.title);
   }
-  function folderMarks() {
-    return marks().filter(m => belongsTo(m, folder)).sort((a, b) => (trackIndexOf(a) - trackIndexOf(b)) || a.position - b.position);
+  // g: 폴더나 재생목록. 북마크를 트랙 순서, 같은 트랙이면 시간 순서로 늘어놓는다.
+  function folderMarks(g = folder) {
+    return marks().filter(m => belongsTo(m, g)).sort((a, b) => (trackIndexOf(a, g) - trackIndexOf(b, g)) || a.position - b.position);
   }
+  // 북마크 리스트가 보여 주는 목록: 재생목록에서 연 것이면 그 재생목록, 아니면 재생 중인 폴더
+  const marksScope = () => (sheetMode === 'collMarks' && sheetColl ? sheetColl : folder);
 
   // ---- 파일 자세히 보기 ----
   const tagCache = new Map();
@@ -2099,7 +2325,7 @@
     renderExport();
     $('exportMenu').hidden = false;
   }
-  $('btnExport').onclick = () => openExport({ path: folder.path, name: folder.name, virtual: folder.virtual, tracks: folder.tracks }, 'here');
+  $('btnExport').onclick = () => { const g = marksScope(); openExport({ path: g.path, name: g.name, virtual: g.virtual, tracks: g.tracks }, 'here'); };
   $('btnExportFolder').onclick = () => openExport({ path: browsing.path, name: browsing.name }, 'tree');
   $('exportSave').onclick = async () => {
     try {
@@ -2440,7 +2666,7 @@
   async function openExcerpt(m) {
     excerptMark = m;
     setExcerptImage(null);
-    const i = trackIndexOf(m), t = i >= 0 ? folder.tracks[i] : null;
+    const g = marksScope(), i = g ? trackIndexOf(m, g) : -1, t = i >= 0 ? g.tracks[i] : null;
     excerptArt = t ? await B.getArt(t.uri).catch(() => null) : null;
     // 아티스트: 트랙 정보에 있으면 그것을, 없으면 태그에서 읽는다.
     excerptArtist = (t && t.artist) || '';
@@ -2654,10 +2880,30 @@
   $('btnSleep').onclick = openSleep;
   $('btnInfo').onclick = () => { if (track()) openInfo(track()); };
 
-  function openSheet(mode) { sheetMode = mode; renderSheet(); show('sheet'); }
+  function openSheet(mode) { sheetMode = mode; renderSheet(); show('sheet'); $('sheetList').scrollTop = 0; sheetBar(); }
+  // 목록을 다시 그린 뒤 오른쪽 스크롤바 길이를 맞춘다. 화면에 붙은 뒤에 재야 해서 한 박자 늦춘다.
   function renderSheet() {
+    drawSheet();
+    requestAnimationFrame(() => sheetBar());
+  }
+  function drawSheet() {
     const ul = $('sheetList'); ul.textContent = '';
-    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = $('btnAddAll').hidden = true;
+    $('btnExport').hidden = $('btnImportSheet').hidden = $('btnPlayAll').hidden = $('btnAddAll').hidden = $('btnCollMarks').hidden = true;
+    if (sheetMode === 'collMarks') {
+      const c = sheetColl, list = folderMarks(c);
+      $('sheetTitle').textContent = '북마크 리스트';
+      $('sheetPath').textContent = c.name;
+      $('btnExport').hidden = !list.length;
+      $('sheetEmpty').textContent = '이 재생목록의 트랙에 저장된 북마크가 없습니다.';
+      $('sheetEmpty').hidden = list.length > 0;
+      for (const m of list) {
+        const li = row({ tile: { text: fmt(m.position), cls: 'time' }, name: m.title, memo: m.memo, onTap: () => jumpTo(m) });
+        li.append(action('more', '북마크 메뉴', () => openMarkMenu(m)));
+        swipeToDelete(li, m);
+        ul.append(li);
+      }
+      return;
+    }
     if (sheetMode === 'coll') {
       const c = sheetColl, total = c.tracks.reduce((s, t) => s + t.duration, 0);
       $('sheetTitle').textContent = c.name;
@@ -2666,6 +2912,7 @@
       $('btnPlayAll').hidden = !c.tracks.length;
       // 재생목록: 손잡이를 끌어 순서를 바꾸고, 휴지통으로 뺀다.
       if (c.playlist) {
+        $('btnCollMarks').hidden = false;
         if (c.tracks.length > 1) $('sheetPath').textContent += ' · ≡ 끌어서 순서 변경';
         $('sheetEmpty').textContent = '비어 있는 재생목록입니다.';
         const add = row({ tile: 'plus', name: '트랙 추가', sub: '검색해서 넣기', onTap: () => openPicker(c) });
@@ -2693,6 +2940,7 @@
             updatePlaylist(c.playlist, x => { const [m] = x.tracks.splice(from, 1); x.tracks.splice(to, 0, m); });
             renderSheet();
           });
+          if (folder && folder.path === c.path) li.dataset.uri = t.uri;
           if (folder && folder.path === c.path && track() && track().uri === t.uri) li.classList.add('on');
           ul.append(li);
         });
@@ -2702,17 +2950,32 @@
       c.tracks.forEach((t, i) => {
         const li = row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.artist)} · ${fmt(t.duration)}`, onTap: () => playFrom(c, i) });
         li.append(action('info', '자세히 보기', () => openInfo(t)));
+        li.dataset.uri = t.uri;
         if (track() && track().uri === t.uri) li.classList.add('on');
         ul.append(li);
       });
       return;
     }
     if (sheetMode === 'favs') {
-      const list = favs();
+      // 앨범 즐겨찾기를 위에, 폴더 즐겨찾기를 아래에 둔다. 앨범은 음악 목록을 읽어야 알 수 있다.
+      const list = favs(), favSet = albumFavs();
+      if (favSet.size && !library && !libDenied) loadLibrary().then(() => { if (!$('sheet').hidden && sheetMode === 'favs') renderSheet(); });
+      const albumList = library && favSet.size ? L.albums(library, 'name').filter(a => favSet.has(albumFavKey(a))) : [];
       $('sheetTitle').textContent = '즐겨찾기';
       $('sheetPath').textContent = '';
-      $('sheetEmpty').textContent = '폴더 옆의 별을 누르면 여기에 모입니다.';
-      $('sheetEmpty').hidden = list.length > 0;
+      $('sheetEmpty').textContent = '앨범아트나 폴더 옆의 별을 누르면 여기에 모입니다.';
+      $('sheetEmpty').hidden = list.length + albumList.length > 0 || (favSet.size > 0 && !library && !libDenied);
+      if (albumList.length) {
+        ul.append(el('li', 'secTitle', `앨범 ${albumList.length}`));
+        for (const a of albumList) {
+          const li = row({ tile: 'track', thumb: a.tracks[0].uri, name: a.name, sub: `${a.artist} · 트랙 ${a.tracks.length}개`, onTap: () => { openCollection(makeCollection('album', a)); collBack = 'favs'; } });
+          const star = action('starOn', '즐겨찾기 해제', () => { toggleAlbumFav(a); renderSheet(); });
+          star.classList.add('star', 'on');
+          li.append(star);
+          ul.append(li);
+        }
+      }
+      if (list.length && albumList.length) ul.append(el('li', 'secTitle', `폴더 ${list.length}`));
       for (const f of list) {
         const li = row({ tile: f.zip ? 'zip' : 'folder', name: f.name, sub: f.where, onTap: () => browse(f.path) });
         const star = action('starOn', '즐겨찾기 해제', () => { toggleFav(f); renderSheet(); });
@@ -2748,11 +3011,59 @@
       ul.append(li);
     }
   }
+  // 재생목록의 북마크는 그 재생목록을 열어 해당 트랙의 위치부터 재생한다.
   function jumpTo(m) {
-    const i = trackIndexOf(m);
+    const g = marksScope(), i = trackIndexOf(m, g);
     if (i < 0) { alert('파일을 찾을 수 없습니다.'); return; }
-    B.skipTo(i, m.position); B.play(); show('player');
+    if (folder && folder.path === g.path) { B.skipTo(i, m.position); B.play(); show('player'); }
+    else openFolder(g, i, m.position, true);
   }
+  $('btnCollMarks').onclick = () => { if (sheetColl && sheetColl.playlist) openSheet('collMarks'); };
+
+  // ---- 오른쪽 스크롤바 ----
+  // 목록이 길면 오른쪽 끝에 막대를 띄운다. 스크롤하는 동안 보이고, 잡고 끌면 그 위치로 바로 간다.
+  function fastScroll(list, bar) {
+    const thumb = bar.firstElementChild;
+    let hideTimer = 0, grab = 0, held = null;
+    const update = () => {
+      const max = list.scrollHeight - list.clientHeight;
+      bar.hidden = !list.clientHeight || max < list.clientHeight * 0.5;
+      if (bar.hidden) return;
+      const h = bar.clientHeight, th = Math.max(36, h * list.clientHeight / list.scrollHeight);
+      thumb.style.height = th + 'px';
+      thumb.style.top = (max ? list.scrollTop / max : 0) * (h - th) + 'px';
+    };
+    const flash = () => {
+      update();
+      bar.classList.add('show');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => bar.classList.remove('show'), 1500);
+    };
+    list.addEventListener('scroll', flash, { passive: true });
+    const seek = e => {
+      const r = bar.getBoundingClientRect(), th = thumb.offsetHeight;
+      const ratio = Math.min(1, Math.max(0, (e.clientY - r.top - grab) / Math.max(1, r.height - th)));
+      list.scrollTop = ratio * (list.scrollHeight - list.clientHeight);
+    };
+    bar.addEventListener('pointerdown', e => {
+      if (e.button > 0) return;
+      e.preventDefault(); e.stopPropagation();
+      const t = thumb.getBoundingClientRect();
+      grab = e.clientY >= t.top && e.clientY <= t.bottom ? e.clientY - t.top : t.height / 2;
+      held = e.pointerId;
+      try { bar.setPointerCapture(e.pointerId); } catch { /* 이미 끝난 터치 */ }
+      bar.classList.add('drag');
+      seek(e);
+    });
+    bar.addEventListener('pointermove', e => { if (e.pointerId === held) seek(e); });
+    const end = e => { if (e.pointerId !== held) return; held = null; bar.classList.remove('drag'); flash(); };
+    bar.addEventListener('pointerup', end);
+    bar.addEventListener('pointercancel', end);
+    new ResizeObserver(update).observe(list);
+    return update;
+  }
+  const sheetBar = fastScroll($('sheetList'), $('sheetScroll'));
+  const pickScrollBar = fastScroll($('pickList'), $('pickScroll'));
 
   // ---- 북마크 입력 ----
   function openDialog(m) {
@@ -2769,7 +3080,7 @@
   $('markCancel').onclick = () => { $('dialog').hidden = true; };
   $('markForm').onsubmit = e => {
     e.preventDefault();
-    const ref = editing ? folder.tracks[trackIndexOf(editing)] : track();
+    const ref = editing ? (g => g && g.tracks[trackIndexOf(editing, g)])(marksScope()) : track();
     const ms = parseTime($('markTime').value);
     if (ms === null || (ref && ms > ref.duration)) { $('markError').hidden = false; return; }
     const all = marks(), memo = $('markMemo').value.trim();
@@ -3028,7 +3339,39 @@
   const seekBack = () => { position = Math.max(0, position - prefs.skipBack * 1000); B.seekTo(position); };
   const seekForward = () => { position = Math.min(duration, position + prefs.skipFwd * 1000); B.seekTo(position); };
   const prevTrack = () => { if (index > 0) B.skipTo(index - 1, 0); else B.seekTo(0); };
-  const nextTrack = () => { if (index < folder.tracks.length - 1) B.skipTo(index + 1, 0); };
+  const nextTrack = () => {
+    if (index < folder.tracks.length - 1) B.skipTo(index + 1, 0);
+    else if (repeatMode === 'all' && folder.tracks.length > 1) B.skipTo(0, 0);
+  };
+
+  // ---- 반복 모드 ----
+  // 버튼을 누를 때마다 순서대로 → 전체 반복 → 한 곡 반복 → 한 곡만 재생 순으로 바뀐다.
+  const LOOP = 'M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4';
+  const REPEAT = {
+    off: { label: '순서대로', icon: 'M4 12h14M14 7l5 5-5 5', toast: '목록 끝까지 차례로 재생합니다.' },
+    all: { label: '전체 반복', icon: LOOP, toast: '목록 전체를 반복합니다.' },
+    one: { label: '한 곡 반복', icon: LOOP, toast: '지금 트랙을 반복합니다.' },
+    single: { label: '한 곡만', icon: 'M4 12h11M11 7l5 5-5 5M20 6v12', toast: '지금 트랙만 듣고 멈춥니다.' },
+  };
+  const REPEAT_ORDER = ['off', 'all', 'one', 'single'];
+  let repeatMode = REPEAT[prefs.repeat] ? prefs.repeat : 'off';
+  function renderRepeat() {
+    const r = REPEAT[repeatMode];
+    $('repeatLabel').textContent = r.label;
+    $('repeatIcon').setAttribute('d', r.icon);
+    $('btnRepeat').classList.toggle('on', repeatMode !== 'off');
+  }
+  // 재생 서비스에 알린다. 목록을 새로 넣을 때마다 다시 보낸다.
+  function sendRepeat() { if (B.setRepeat && folder) B.setRepeat(repeatMode).catch(() => {}); }
+  $('btnRepeat').onclick = () => {
+    repeatMode = REPEAT_ORDER[(REPEAT_ORDER.indexOf(repeatMode) + 1) % REPEAT_ORDER.length];
+    prefs.repeat = repeatMode;
+    savePrefs();
+    renderRepeat();
+    sendRepeat();
+    toast(REPEAT[repeatMode].toast);
+  };
+  renderRepeat();
   $('btnPrev').onclick = prevTrack;
   $('btnNext').onclick = nextTrack;
   $('btnBack10').onclick = seekBack;
@@ -3079,7 +3422,7 @@
       $('btnPlay').click();
     }, DOUBLE_TAP_MS);
   }
-  const onLastTrack = () => index >= folder.tracks.length - 1;
+  const onLastTrack = () => index >= folder.tracks.length - 1 && !(repeatMode === 'all' && folder.tracks.length > 1);
   window.Gesture.drag($('player'), {
     canStart: e => prefs.gestures && !!folder && !e.target.closest('button, input'),
     onMove({ dir, dx, dy }) {
@@ -3117,7 +3460,7 @@
     const node = $(id);
     window.Gesture.drag(node, {
       dirs: ['right'],
-      canStart: e => prefs.gestures && canGoBack() && !e.target.closest('input, textarea, .band, .chips, .crumbs, .tabs'),
+      canStart: e => prefs.gestures && canGoBack() && !e.target.closest('input, textarea, .band, .chips, .crumbs, .tabs, .fastScroll'),
       onMove: ({ dx }) => { node.style.transform = `translateX(${Math.max(0, dx)}px)`; },
       onEnd({ dx, vx, cancelled }) {
         if (!cancelled && (dx > node.clientWidth * 0.3 || vx > 0.7)) {
@@ -3180,7 +3523,7 @@
     window.Gesture.drag($('folders'), {
       dirs: ['left', 'right'],
       canStart: e => {
-        if (!prefs.gestures || picking || sliding || libQuery || e.target.closest('input, textarea, .rail, .tabs, .crumbs, .grip, #mini, #pickBar, #searchBar')) return false;
+        if (!prefs.gestures || picking || plPick || sliding || libQuery || e.target.closest('input, textarea, .rail, .tabs, .crumbs, .grip, #mini, #pickBar, #plPickBar, #searchBar')) return false;
         mode = e.target.closest('.calHead, .calWeek, #calGrid') ? 'month' : 'tab';
         return true;
       },
@@ -3227,7 +3570,7 @@
     const hide = () => { ind.hidden = true; ind.classList.remove('spin', 'ready'); };
     node.addEventListener('touchstart', e => {
       box = null;
-      if (running || e.touches.length !== 1 || e.target.closest('input, textarea, .grip, .rail, #mini, #pickBar, .band')) return;
+      if (running || e.touches.length !== 1 || e.target.closest('input, textarea, .grip, .rail, .fastScroll, #mini, #pickBar, .band')) return;
       const b = scrollerOf(e.target);
       if (!b || b.scrollTop > 0) return;
       box = b; active = false; pull = 0;
@@ -3377,6 +3720,7 @@
     if (changed) {
       renderTrack();
       if (!$('sheet').hidden && sheetMode === 'files') renderSheet();
+      if (!$('sheet').hidden && sheetMode === 'coll') markPlaying($('sheetList'));
       if (!$('folders').hidden && browsing) renderBrowser();
     }
     renderProgress();
@@ -3386,7 +3730,7 @@
   const nativeApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
   if (nativeApp) nativeApp.addListener('backButton', () => {
     if (!$('nameDialog').hidden) { $('nameDialog').hidden = true; return; }
-    const open = ['recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu'].find(id => !$(id).hidden);
+    const open = ['recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu'].find(id => !$(id).hidden);
     if (open) closeBottom(open);
     else if (!$('dialog').hidden) $('dialog').hidden = true;
     else if (!$('settings').hidden) closeSettings();
@@ -3394,6 +3738,7 @@
     else if (!$('player').hidden) $('btnBack').click();
     else if (!$('searchBar').hidden) closeSearch();
     else if (picking) stopPicking();
+    else if (plPick) stopPlPick();
     else if (libTab === 'folder' && browsing && browsing.parent != null) browse(browsing.parent);
     else nativeApp.minimizeApp();
   });
