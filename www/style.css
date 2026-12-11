@@ -517,3 +517,85 @@ input, textarea, button, select { font-family: inherit; }
 .excerptOption .fontPickWrap:active::after { opacity: .9; }
 .excerptOption select.fontPick { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 32px; padding: 0 36px 0 14px; border: 0; border-radius: 16px; background: rgba(var(--ink),.1); color: var(--fg); font-size: 13px; font-weight: 600; outline: none; }
 .excerptOption select.fontPick option { color: #000; background: #fff; }
+
+/* 반복 모드 버튼 */
+#btnRepeat { display: inline-flex; align-items: center; gap: 5px; }
+#btnRepeat svg { width: 14px; height: 14px; }
+
+/* 긴 목록 오른쪽 스크롤바: 스크롤하면 나타나고, 잡고 끌면 빠르게 넘긴다. */
+.scrollWrap { position: relative; flex: 1; min-height: 0; display: flex; }
+.scrollWrap > .list { flex: 1; }
+.fastScroll { position: absolute; top: 12px; bottom: 8px; right: calc(var(--pad) * -1 + 2px); width: 22px; touch-action: none; z-index: 3; opacity: 0; transition: opacity .3s ease; }
+.fastScroll.show, .fastScroll.drag { opacity: 1; transition-duration: .1s; }
+.fastScroll::before { content: ""; position: absolute; top: 0; bottom: 0; right: 4px; width: 3px; border-radius: 2px; background: rgba(var(--ink),.1); }
+.fastScroll i { position: absolute; right: 2px; width: 7px; min-height: 36px; border-radius: 4px; background: rgba(var(--ink),.5); }
+.fastScroll.drag i { background: var(--highlight); }
+.pickPanel .fastScroll { top: 8px; right: -12px; }
+/* 스크롤바와 ≡ 손잡이가 겹치지 않게 비켜 둔다. */
+#sheet .list { padding-right: 20px; }
+
+/* 재생목록 트랙 추가: 여러 개 골라서 한꺼번에 넣기 */
+.pickAddBar { margin: 8px 0 0; }
+.pickAddBar .pill:disabled { opacity: .35; }
+#pickList li.picked .act { color: var(--highlight); }
+#pickList li.inList { opacity: .45; }
+
+/* 기록: 최근 들은 트랙 더보기·접기 */
+.list .moreRow { justify-content: center; padding: 4px 10px 6px; }
+.moreRow .linkBtn { margin: 0; padding: 8px 12px; color: var(--dim); }
+
+/* 재생목록 여러 개 삭제 */
+.pickBar .pill.danger { background: #e5484d; color: #fff; box-shadow: none; }
+.pickBar .pill.danger:disabled { opacity: .35; }
+
+/* 앨범 즐겨찾기: 앨범아트 오른쪽 아래(5시 방향) */
+.list.grid li.albumItem { position: relative; }
+.albumStarBox { position: absolute; top: 0; left: 0; width: 100%; aspect-ratio: 1 / 1; pointer-events: none; }
+.albumStar.act { position: absolute; right: 6px; bottom: 6px; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; pointer-events: auto; color: #fff; background: rgba(0,0,0,.38); backdrop-filter: blur(8px); }
+.albumStar.act svg { width: 19px; height: 19px; }
+.albumStar.act.on { color: var(--highlight); }
+
+/* 트랙별 들은 만큼: 이름 아래 얇은 막대와 퍼센트. 재생목록은 '들은 분량 | 전체 분량 (%)' */
+.progLine { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.progLine[hidden] { display: none; }
+.progBar { flex: 1; min-width: 24px; height: 3px; border-radius: 2px; background: rgba(var(--ink),.14); overflow: hidden; }
+.progBar i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--highlight); }
+.progTxt { flex: none; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.progLine.done .progBar i { background: rgba(var(--ink),.45); }
+.progLine.done .progTxt { color: var(--highlight); font-weight: 600; }
+/* 재생목록 행 오른쪽: 퍼센트 아래 짧은 막대 */
+.plSide { flex: none; width: 48px; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; margin-left: 10px; pointer-events: none; }
+.plSide b { font-size: 13px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.2px; color: rgba(var(--ink),.9); }
+.list li.plRow .plSide { margin-right: 2px; }
+.list li:not(.plRow) .plSide { margin-right: 6px; }
+.plSide .progBar { flex: none; width: 100%; height: 3px; }
+.plSide.done b { color: var(--highlight); }
+.sheetProg { flex: none; margin-top: 6px; }
+.sheetProg .progLine { margin-top: 0; }
+.sheetProg .progBar { height: 4px; }
+.sheetProg .progTxt { font-size: 12px; }
+
+/* 북마크 여러 개 이미지로: 길쭉한 미리보기는 상자 안에서 스크롤한다. */
+/* 부 고르기: 제목 아래에서 한 칸 띄우고, 얇은 탭처럼 */
+.chips.guidePages { flex: none; gap: 6px; margin-top: 16px; padding-top: 1px; padding-bottom: 1px; }
+.guidePages .chip { height: 28px; min-width: 0; padding: 0 13px; border-radius: 14px; font-size: 12.5px; font-weight: 600; background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px rgba(var(--ink),.18); }
+.guidePages .chip.on { background: var(--solid); color: var(--onSolid); box-shadow: none; }
+.guideView { flex: 1 1 auto; min-height: 120px; max-height: 46vh; margin: 10px 0; overflow-y: auto; border-radius: 12px; background: rgba(var(--ink),.06); }
+#guideCanvas { display: block; width: 100%; height: auto; }
+.guideOpt > span { width: 40px; }
+/* 나누기·배경 칩도 위의 부 탭과 같은 두께로 */
+.excerptOption.guideOpt .chip { height: 30px; border-radius: 15px; font-size: 12px; font-weight: 600; }
+.excerptOption.guideOpt .chip:not(.on) { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px rgba(var(--ink),.18); }
+.guideColors { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px 50px; flex: none; }
+.guideColors[hidden] { display: none; }
+.swatch { position: relative; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink),.25); overflow: hidden; }
+.swatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--highlight); }
+.swatch.custom { background: var(--own, conic-gradient(#ff5a5a, #ffd45a, #5aff8c, #5ac8ff, #9a5aff, #ff5ad2, #ff5a5a)); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; }
+
+/* 재생 화면 오른쪽 시간: 눌러서 전체 길이 ↔ 남은 시간. 누르기 쉽게 터치 영역을 넓힌다. */
+.timeDur { font: inherit; color: inherit; font-variant-numeric: tabular-nums; padding: 8px 0 8px 16px; margin: -8px 0; background: none; border: 0; }
+.timeDur.left { color: var(--fg); }
+/* 위쪽 폴더 카드의 시간도 눌러서 남은 시간으로 바꾼다. */
+#folderTime { cursor: pointer; padding: 4px 0; margin: -4px 0; }
+#folderTime.left { color: var(--fg); }

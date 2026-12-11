@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setRepeat", "setEq", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -468,6 +468,11 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         }
     }
 
+    @objc func setRepeat(_ call: CAPPluginCall) {
+        let mode = call.getString("mode", "off")
+        onMain { self.player.repeatMode = mode; call.resolve() }
+    }
+
     @objc func setEq(_ call: CAPPluginCall) {
         let gains = (call.options["gains"] as? [Any] ?? []).map { Float(($0 as? NSNumber)?.doubleValue ?? 0) }
         let enabled = call.getBool("enabled", false)
@@ -479,11 +484,13 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let folder = call.getString("folder", "")
         let uris = call.options["uris"] as? [String] ?? []
         var positions: [String: Any] = [:]
+        var done: [String] = []
         for uri in uris {
             let p = resume.position(uri)
             if p > 0 { positions[uri] = Int(p) }
+            if resume.done(uri) { done.append(uri) }
         }
-        var result: [String: Any] = ["positions": positions]
+        var result: [String: Any] = ["positions": positions, "done": done]
         if let last = resume.lastUri(folder) { result["uri"] = last }
         if let lastFolder = resume.lastFolder() { result["lastFolder"] = lastFolder }
         call.resolve(result)

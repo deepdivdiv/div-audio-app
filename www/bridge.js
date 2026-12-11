@@ -33,6 +33,7 @@
       setQueue: (tracks, index, position, play, folder, name) => native.setQueue({ tracks, index, position, play, folder, name }),
       getResume: (folder, uris) => native.getResume({ folder, uris }),
       setSleep: (delay, endOfTrack) => native.setSleep({ delay, endOfTrack }),
+      setRepeat: mode => native.setRepeat({ mode }),
       shareFile: (name, mime, payload) => native.shareFile({ name, mime, ...payload }),
       saveImage: (name, data) => native.saveImage({ name, data }),
       pickText: () => native.pickText(),
@@ -100,13 +101,13 @@
   const storeMock = /store/.test(location.hash);
   let connected = [];
 
-  let q = [], i = 0, pos = 0, playing = false, speed = 1, cb = () => {}, busy = () => {}, queueFolder = null, sleepAt = 0, sleepEnd = false;
+  let q = [], i = 0, pos = 0, playing = false, speed = 1, cb = () => {}, busy = () => {}, queueFolder = null, sleepAt = 0, sleepEnd = false, repeat = 'off';
   // 재생 서비스의 위치 저장을 흉내 낸다. 새로고침이 앱 재시작 역할을 한다.
   const R = () => JSON.parse(localStorage.getItem('__mockResume') || '{"p":{},"f":{}}');
   function persist() {
     if (!q[i] || !queueFolder) return;
     const r = R(), done = pos >= q[i].duration - 3000;
-    if (done) delete r.p[q[i].uri]; else r.p[q[i].uri] = pos;
+    if (done) { delete r.p[q[i].uri]; (r.d || (r.d = {}))[q[i].uri] = 1; } else r.p[q[i].uri] = pos;
     r.f[queueFolder] = done && q[i + 1] ? q[i + 1].uri : q[i].uri;
     r.last = queueFolder;
     localStorage.setItem('__mockResume', JSON.stringify(r));
@@ -121,7 +122,11 @@
     if (sleepAt && Date.now() >= sleepAt) { sleepAt = 0; playing = false; }
     if (pos >= q[i].duration) {
       if (sleepEnd) { sleepEnd = false; playing = false; pos = q[i].duration; }
-      else if (i < q.length - 1) { i++; pos = 0; } else { playing = false; pos = q[i].duration; }
+      else if (repeat === 'single') { playing = false; pos = q[i].duration; }
+      else if (repeat === 'one') pos = 0;
+      else if (i < q.length - 1) { i++; pos = 0; }
+      else if (repeat === 'all') { i = 0; pos = 0; }
+      else { playing = false; pos = q[i].duration; }
     }
     emit();
   }, 500);
@@ -187,9 +192,10 @@
     getResume: async (folder, uris) => {
       const r = R(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
-      return { uri: r.f[folder], positions, lastFolder: r.last };
+      return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
     },
     setSleep: async (delay, end) => { sleepAt = delay ? Date.now() + delay : 0; sleepEnd = !!end; emit(); },
+    setRepeat: async mode => { repeat = mode; window.__repeat = mode; },
     shareFile: async (name, mime, payload) => { window.__sharedFile = { name, mime, ...payload }; },
     saveImage: async (name, data) => { window.__image = { name, size: data.length }; },
     pickText: async () => window.__pick || { cancelled: true },

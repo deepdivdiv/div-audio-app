@@ -655,7 +655,7 @@
 
   // ---------------------------------------------------------------- 재생
   let audio = null, q = [], qi = 0, playing = false, wantPlay = false, loading = false, speed = 1, queueFolder = null, loadToken = 0;
-  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0;
+  let pendingSeek = null, currentUrl = null, lastEmit = 0, sleepAt = 0, sleepEnd = false, sleepTimer = 0, repeat = 'off';
   let stateCb = () => {}, errCb = () => {}, busyCb = () => {};
   const SILENT = (() => {
     const n = 800, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, s) => { for (let i = 0; i < 4; i++) b[o + i] = s.charCodeAt(i); };
@@ -691,7 +691,10 @@
       if (!isTrackSrc()) return;
       emit();
       if (sleepEnd) { sleepEnd = false; playing = false; emit(); return; }
+      if (repeat === 'single') { playing = false; emit(); return; }
+      if (repeat === 'one') { audio.currentTime = 0; doPlay(); return; }
       if (qi < q.length - 1) load(qi + 1, 0, true);
+      else if (repeat === 'all') load(0, 0, true);
       else { playing = false; emit(); }
     });
     audio.addEventListener('error', () => { if (isTrackSrc()) { playing = false; errCb(); emit(); } });
@@ -722,7 +725,7 @@
     const t = q[qi];
     if (!t || !queueFolder) return;
     const r = readResume(), pos = positionMs(), dur = durationMs(), done = dur > 0 && pos >= dur - 3000;
-    if (done) delete r.p[t.uri]; else if (pos > 0) r.p[t.uri] = Math.round(pos);
+    if (done) { delete r.p[t.uri]; (r.d || (r.d = {}))[t.uri] = 1; } else if (pos > 0) r.p[t.uri] = Math.round(pos);
     r.f[queueFolder] = done && q[qi + 1] ? q[qi + 1].uri : t.uri;
     r.last = queueFolder;
     try { localStorage.setItem(RESUME_KEY, JSON.stringify(r)); } catch (e) { /* 저장 공간 부족 */ }
@@ -877,7 +880,7 @@
     getResume: async (folder, uris) => {
       const r = readResume(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
-      return { uri: r.f[folder], positions, lastFolder: r.last };
+      return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
     },
     setSleep: async (delay, endOfTrack) => {
       clearTimeout(sleepTimer);
@@ -886,6 +889,7 @@
       if (delay) sleepTimer = setTimeout(() => { sleepAt = 0; if (audio) audio.pause(); playing = false; emit(); }, delay);
       emit();
     },
+    setRepeat: async mode => { repeat = mode; },
     play: async () => {
       wantPlay = true;
       if (loading) return;

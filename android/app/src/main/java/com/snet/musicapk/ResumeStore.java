@@ -36,6 +36,9 @@ final class ResumeStore {
         } else {
             edit.remove("p:" + uri);
         }
+        if (finished(position, duration)) {
+            edit.putBoolean("d:" + uri, true);
+        }
         if (folder != null) {
             edit.putString("f:" + folder, finished(position, duration) && nextUri != null ? nextUri : uri);
             edit.putString("last", folder);
@@ -45,7 +48,12 @@ final class ResumeStore {
 
     /** 다음 곡으로 자동으로 넘어간 곡은 다 들은 곡이다. */
     void clear(String uri) {
-        prefs.edit().remove("p:" + uri).apply();
+        prefs.edit().remove("p:" + uri).putBoolean("d:" + uri, true).apply();
+    }
+
+    /** 끝까지 들은 적이 있는 곡. 목록에 '완료'로 표시한다. */
+    boolean done(String uri) {
+        return prefs.getBoolean("d:" + uri, false);
     }
 
     void rememberFolder(String folder) {

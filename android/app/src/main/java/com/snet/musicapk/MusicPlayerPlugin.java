@@ -581,6 +581,10 @@ public class MusicPlayerPlugin extends Plugin {
             } catch (Exception ignored) {
                 // 기본 분석기가 읽을 수 있는 만큼 보여 준다.
             }
+            // WAV·AIFF는 태그가 파일 끝 쪽에 있어서 앞부분과 기본 분석기로는 읽히지 않는다.
+            if (tags.isEmpty() && !ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) {
+                tags.putAll(WavTags.read(getContext(), uri));
+            }
             try (MediaMetadataRetriever r = new MediaMetadataRetriever()) {
                 setSource(getContext(), r, uri);
                 fill(tags, r, "제목", MediaMetadataRetriever.METADATA_KEY_TITLE);
@@ -1064,15 +1068,20 @@ public class MusicPlayerPlugin extends Plugin {
         String folder = call.getString("folder", "");
         JSONArray uris = call.getArray("uris");
         JSObject positions = new JSObject();
+        JSONArray done = new JSONArray();
         for (int i = 0; uris != null && i < uris.length(); i++) {
             String uri = uris.optString(i);
             long position = store.position(uri);
             if (position > 0) {
                 positions.put(uri, position);
             }
+            if (store.done(uri)) {
+                done.put(uri);
+            }
         }
         JSObject result = new JSObject();
         result.put("positions", positions);
+        result.put("done", done);
         String last = store.lastUri(folder);
         if (last != null) {
             result.put("uri", last);
@@ -1094,6 +1103,21 @@ public class MusicPlayerPlugin extends Plugin {
                 service.setSleep(delay, endOfTrack);
             }
             emitState();
+        });
+    }
+
+    /** 반복 모드: off(순서대로), all(전체 반복), one(한 곡 반복), single(한 곡만 재생) */
+    @PluginMethod
+    public void setRepeat(PluginCall call) {
+        String mode = call.getString("mode", "off");
+        withController(call, c -> {
+            PlaybackService.playOnce = "single".equals(mode);
+            c.setRepeatMode("one".equals(mode) ? Player.REPEAT_MODE_ONE
+                : "all".equals(mode) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+            PlaybackService service = PlaybackService.instance;
+            if (service != null) {
+                service.applyPlayOnce();
+            }
         });
     }
 

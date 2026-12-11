@@ -51,6 +51,8 @@ final class PlayerEngine {
     private var eqGains: [Float] = []
     private var sleepDeadline: Date?
     private(set) var sleepAtEnd = false
+    /// off(순서대로), all(전체 반복), one(한 곡 반복), single(한 곡만 재생)
+    var repeatMode = "off"
     private var ticker: Timer?
     private var sleepTimer: Timer?
     private var artworkUri: String?
@@ -266,11 +268,11 @@ final class PlayerEngine {
     }
 
     private func trackEnded() {
-        if sleepAtEnd {
-            // 이 곡까지만 듣기: 곡 끝에서 멈춘다.
+        if sleepAtEnd || repeatMode == "single" {
+            // 이 곡까지만 듣기 / 한 곡만 재생: 곡 끝에서 멈춘다.
             playWhenReady = false
             ended = true
-            setSleep(delayMs: 0, endOfTrack: false)
+            if sleepAtEnd { setSleep(delayMs: 0, endOfTrack: false) }
             saveNow()
             updateTimers()
             updateNowPlaying()
@@ -278,8 +280,16 @@ final class PlayerEngine {
             return
         }
         if let uri = currentUri { resume.clear(uri) } // 다음 곡으로 넘어간 곡은 다 들은 곡이다.
-        if index + 1 < queue.count {
+        if repeatMode == "one" {
+            pausedFrame = 0
+            lastFrame = 0
+            startNode()
+            saveNow()
+            emit()
+        } else if index + 1 < queue.count {
             load(index + 1, positionMs: 0)
+        } else if repeatMode == "all" {
+            load(0, positionMs: 0)
         } else {
             ended = true
             saveNow()
