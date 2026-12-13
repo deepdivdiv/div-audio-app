@@ -1,0 +1,61 @@
+# DIV AUDIO APP: Claude 작업 안내
+
+오디오북·오디오 드라마 플레이어 앱이다(음악 플레이어가 아니다). Capacitor 8 하나로 Android, iOS, PWA를 만든다.
+이 파일은 Claude가 작업 전에 읽는 안내다. 작업이 끝나면 맨 아래 '작업 기록'에 한 줄씩 더한다.
+
+## 사용자와 일하는 방식
+
+- 답은 항상 **한국어**로 한다. 코드, 경로, 식별자는 그대로 둔다.
+- 화면에 보이는 글자에 '음악', '곡'을 쓰지 않는다. 항상 **'트랙'**이라고 쓴다.
+- 디자인 요청은 레퍼런스 이미지와 함께 오는 경우가 많다. 미리보기 화면(스크린샷)으로 확인한 뒤 폰에 설치해서 보여 준다.
+- 커밋과 푸시는 사용자가 말할 때만 한다.
+
+## 폴더
+
+- `www/`: 앱 화면(웹). `app.js`(대부분의 로직), `bridge.js`(네이티브 연결 + 브라우저용 가짜 데이터), `index.html`, `style.css`, `theme.css`(색상 테마, 디자인 테마, 유리 효과)
+- `android/app/src/main/java/com/snet/musicapk/`: Android 네이티브(Java). `MusicPlayerPlugin`, `ResumeStore`(이어 듣기 위치), `PlaybackService`(media3)
+- `ios/App/App/Native/`: iOS 네이티브(Swift). Android와 같은 메서드를 맞춰 둔다.
+- `pwa/webbridge.js`: PWA용 브리지
+- `store/`, `docs/`: 스토어 소개 문구, 개인정보처리방침, 웹 페이지
+- 파일 줄바꿈은 CRLF다. 고칠 때 줄바꿈을 바꾸지 않는다.
+
+## 빌드
+
+Android 제품 종류(flavor), `android/app/build.gradle`:
+
+| flavor | 패키지 | 용도 |
+|---|---|---|
+| personal | `com.snet.musicapk` | 테스트용(디버그 키) |
+| store | `com.snet.divaudio` | Google Play. AAB 업로드 |
+| onestore | `com.snet.divaudio.onestore` | 원스토어. 업로드 키로 서명한 APK 업로드 |
+
+- 서명 키: `keystore/keystore.properties`와 키 파일(`keystore/` 폴더, git에서 빠져 있음). 이 폴더가 있어야 store/onestore release가 서명된다. 없으면 서명 안 된 파일이 나오고 Play Console이 거절한다.
+- 키는 회사 PC에 있다. 집 PC(`D:\git_home`)에는 없다.
+- 웹 파일을 반영한 뒤 빌드: `npx cap copy android` → `cd android` → `./gradlew bundleStoreRelease assembleOnestoreRelease`
+  - `npx cap sync`는 `capacitor.build.gradle`, `capacitor.settings.gradle`의 줄바꿈을 바꾼다. 바뀌면 `git checkout`으로 되돌린다.
+- 결과물: `android/app/build/outputs/bundle/storeRelease/app-store-release.aab`, `android/app/build/outputs/apk/onestore/release/`
+- 버전: `versionCode`, `versionName`(build.gradle). 스토어에 올린 번호는 다시 못 쓰므로 출시마다 올린다. 커밋 제목도 `2.5 (빌드 17): ...` 식으로 맞춘다.
+
+## 폰 테스트
+
+- 사용자 폰에는 원스토어 버전이 깔려 있고 북마크가 들어 있다. **절대 지우거나 덮어 설치하지 않는다.**
+- 테스트는 personal 디버그 빌드(`assemblePersonalDebug`)를 따로 설치해서 한다. 패키지가 달라 나란히 깔린다.
+- 집 PC 환경: JDK 21 `C:/Users/deep/.jdks/jdk-21.0.13.1+2`, Android SDK `C:/Users/deep/AppData/Local/Android/Sdk`(adb는 `platform-tools`), Git Bash에서는 `MSYS_NO_PATHCONV=1`을 붙인다.
+- 폴더블 폰이라 화면이 둘이다. `screencap`에 `-d <디스플레이 id>`를 준다.
+- WebView 검사: `adb forward tcp:9444 localabstract:webview_devtools_remote_<pid>` 뒤 CDP로 식을 실행한다. 끝나면 forward를 지운다.
+- 브라우저 미리보기: `www/`를 정적 서버로 띄우고 헤드리스 Chrome으로 찍는다. `bridge.js`의 가짜 데이터(폴더 Music, 영어 듣기, 강의 녹음)가 쓰인다.
+
+## 주요 설계
+
+- 이어 듣기 저장(ResumeStore): `p:<uri>` 위치, `d:<uri>` 다 들음, `f:<폴더>` 마지막 트랙, `last` 마지막 폴더. `resetResume(folder, uris)`로 폴더 청취 기록을 지운다(Android, iOS, PWA 모두 있음).
+- 색상 테마: 화이트, 블랙, 핑크, 연블루(`THEMES`, `theme.css`). 블랙 테마 배경은 앨범아트에서 대표 색 3개를 뽑아 깐다(`tintFromArt`).
+- 디자인 테마(설정 '디자인 테마', `prefs.artShape`): 기본 / LP. LP는 앨범아트가 레코드 전체에 보이는 픽처 디스크, 톤암 SVG(`index.html`의 `.tonearm`, 색은 `--ta-*`, `--tb-*` 변수), 재생 중에만 돈다(`html.isPlaying`). 예전 CD 형태는 없앴다(저장값 cd는 lp로 바꾼다).
+- 앨범 탭 보기(`prefs.albumView`): 격자 보기 / 넘겨 보기(캐러셀, `#shelf`). 정렬 단추 옆 `#libView`로 고른다. 넘겨 보기에서는 재생 중인 앨범의 LP판이 돈다.
+- 재생 중 아이콘(`EQ_ICON`): 막대 3개가 1-2-3-2-1 순서로 파도처럼 오르내린다.
+- 북마크 이미지 내보내기: 제목 입력 → 전체/1부/2부 탭(부 = 폴더 이름) → 트랙 → `00:00 메모`. 파일 경로는 보이지 않는다.
+
+## 작업 기록
+
+- 2.4 (빌드 16): 들은 만큼 표시, 북마크 이미지 내보내기, 라이브러리 꾹 눌러 태그 편집, 남은 시간 보기
+- 2.5 (빌드 17), 2026-12-13, 커밋 47d24eb: LP 디자인 테마, 앨범 넘겨 보기, 블랙 테마 앨범아트 색 배경, 폴더 진행률과 이어 듣기 줄, 청취 기록 초기화, 재생목록 ... 메뉴, 북마크 이미지 내보내기 개편, '트랙' 표기 통일. 집 PC에 서명 키가 없어 스토어 업로드는 회사 PC에서 빌드해야 한다.
+- 남은 일: 회사 PC에서 서명해서 빌드하고 Play/원스토어에 올리기. iOS는 이번 변경을 빌드·테스트하지 않았다. `store/`, `docs/`의 소개 문구에 아직 '음악', '곡' 표기가 남아 있다.
