@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "setSleep", "setRepeat", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "setSleep", "setRepeat", "setEq", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -253,7 +253,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 if item.discNumber > 0 { add("디스크", String(item.discNumber)) }
                 add("작곡가", item.composer)
                 add("가사", item.lyrics)
-                result["path"] = "음악 보관함"
+                result["path"] = "미디어 보관함"
             } else {
                 _ = Artwork.withAsset(uri, head: head) { asset -> Bool? in
                     for meta in asset.commonMetadata {
@@ -494,6 +494,12 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         if let last = resume.lastUri(folder) { result["uri"] = last }
         if let lastFolder = resume.lastFolder() { result["lastFolder"] = lastFolder }
         call.resolve(result)
+    }
+
+    /// 폴더의 청취 기록을 지운다. 북마크와 재생 기록(달력)은 그대로 둔다.
+    @objc func resetResume(_ call: CAPPluginCall) {
+        resume.reset(folder: call.getString("folder", ""), uris: call.options["uris"] as? [String] ?? [])
+        call.resolve()
     }
 }
 

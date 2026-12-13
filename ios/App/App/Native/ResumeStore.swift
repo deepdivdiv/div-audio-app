@@ -31,7 +31,16 @@ final class ResumeStore {
         prefs.set(true, forKey: "d:" + uri)
     }
 
-    /// 끝까지 들은 적이 있는 곡. 목록에 '완료'로 표시한다.
+    /// 폴더의 청취 기록 초기화: 트랙별 들은 위치와 다 들음 표시, 폴더의 마지막 트랙을 지운다.
+    func reset(folder: String, uris: [String]) {
+        for uri in uris {
+            prefs.removeObject(forKey: "p:" + uri)
+            prefs.removeObject(forKey: "d:" + uri)
+        }
+        if !folder.isEmpty { prefs.removeObject(forKey: "f:" + folder) }
+    }
+
+    /// 끝까지 들은 적이 있는 트랙. 목록에 100%로 표시한다.
     func done(_ uri: String) -> Bool { prefs.bool(forKey: "d:" + uri) }
 
     func rememberFolder(_ folder: String) { prefs.set(folder, forKey: "last") }

@@ -32,6 +32,7 @@
       shareText: (title, text) => native.shareText({ title, text }),
       setQueue: (tracks, index, position, play, folder, name) => native.setQueue({ tracks, index, position, play, folder, name }),
       getResume: (folder, uris) => native.getResume({ folder, uris }),
+      resetResume: (folder, uris) => native.resetResume({ folder, uris }),
       setSleep: (delay, endOfTrack) => native.setSleep({ delay, endOfTrack }),
       setRepeat: mode => native.setRepeat({ mode }),
       shareFile: (name, mime, payload) => native.shareFile({ name, mime, ...payload }),
@@ -78,7 +79,7 @@
       zips: [{ name: '수업자료.zip', path: MUSIC + '/수업자료.zip', size: 48234567 }],
       eggs: [{ name: '옛날자료.egg', path: MUSIC + '/옛날자료.egg', size: 120400000 }],
       tracks: [...tracks('단독 파일', [240]), { uri: 'flac0', title: '무손실 음원', duration: 300000 }, { uri: 'wav0', title: '녹음', duration: 90000 }],
-      unplayable: [{ name: '옛날곡.wma', path: MUSIC + '/옛날곡.wma', size: 5200000 }],
+      unplayable: [{ name: '옛날트랙.wma', path: MUSIC + '/옛날트랙.wma', size: 5200000 }],
     }),
     [MUSIC + '/영어 듣기']: dir(MUSIC + '/영어 듣기', MUSIC, { tracks: tracks('영어 듣기', [684, 512, 903, 455]) }),
     [MUSIC + '/강의 녹음']: dir(MUSIC + '/강의 녹음', MUSIC, { tracks: tracks('강의 녹음', [3600, 2700]) }),
@@ -193,6 +194,12 @@
       const r = R(), positions = {};
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
       return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
+    },
+    resetResume: async (folder, uris) => {
+      const r = R();
+      for (const u of uris) { delete r.p[u]; if (r.d) delete r.d[u]; }
+      delete r.f[folder];
+      localStorage.setItem('__mockResume', JSON.stringify(r));
     },
     setSleep: async (delay, end) => { sleepAt = delay ? Date.now() + delay : 0; sleepEnd = !!end; emit(); },
     setRepeat: async mode => { repeat = mode; window.__repeat = mode; },

@@ -8,7 +8,7 @@
   const hasDom = typeof document !== 'undefined';
 
   const VERSION = '1.8 (웹)';
-  const ROOT_NAME = '내 음악';
+  const ROOT_NAME = '내 트랙';
   const AUDIO_EXT = ['mp3', 'm4a', 'm4b', 'aac', 'wav', 'flac', 'ogg', 'oga', 'opus', 'aif', 'aiff', 'caf', 'weba', 'mka', 'amr'];
   const BAD_EXT = ['wma', 'ape', 'mid', 'midi', 'ra', 'dsf', 'dff', 'wv', 'tta', 'ac3', 'dts'];
   const IMG_EXT = ['jpg', 'jpeg', 'png', 'webp'];
@@ -521,7 +521,7 @@
     const walk = async (node, path) => {
       for (const f of node.files) {
         if (!AUDIO_EXT.includes(ext(f.name)) || f.encrypted) continue;
-        progress(`음악 정보를 읽는 중… ${++k}/${total}`);
+        progress(`트랙 정보를 읽는 중… ${++k}/${total}`);
         await ensureMeta(path + '/' + f.name, f, path, added).catch(() => {});
       }
       for (const [name, d] of node.dirs) await walk(d, path + '/' + name);
@@ -546,7 +546,7 @@
     }
     const loose = files.filter(f => AUDIO_EXT.includes(ext(f.name)) || IMG_EXT.includes(ext(f.name)));
     if (loose.some(f => AUDIO_EXT.includes(ext(f.name)))) {
-      const c = { id: newId(), name: '가져온 음악 ' + stamp(), kind: 'files', files: [], added: Date.now() };
+      const c = { id: newId(), name: '가져온 트랙 ' + stamp(), kind: 'files', files: [], added: Date.now() };
       const used = new Set(), blobs = [];
       loose.forEach((f, i) => {
         let name = f.name.replace(/\//g, '_');
@@ -555,7 +555,7 @@
         c.files.push({ name, size: f.size });
         blobs.push([`c:${c.id}/${name}`, f]);
       });
-      progress('음악 저장하는 중…');
+      progress('트랙 저장하는 중…');
       await addConn(c, blobs);
     }
   }
@@ -882,6 +882,13 @@
       for (const u of uris) if (r.p[u]) positions[u] = r.p[u];
       return { uri: r.f[folder], positions, done: uris.filter(u => r.d && r.d[u]), lastFolder: r.last };
     },
+    // 폴더의 청취 기록 초기화. 북마크는 그대로 둔다.
+    resetResume: async (folder, uris) => {
+      const r = readResume();
+      for (const u of uris) { delete r.p[u]; if (r.d) delete r.d[u]; }
+      delete r.f[folder];
+      localStorage.setItem(RESUME_KEY, JSON.stringify(r));
+    },
     setSleep: async (delay, endOfTrack) => {
       clearTimeout(sleepTimer);
       sleepAt = delay ? Date.now() + delay : 0;
@@ -978,7 +985,7 @@
     note.textContent = [
       '보관 상태: ' + (persisted ? '영구 보관 (저장 공간이 부족해도 iOS가 지우지 않음)' : persisted === false ? '일반 보관 (저장 공간이 부족하면 iOS가 지울 수 있음)' : '확인 중'),
       '마지막 백업: ' + when + (n ? ` · 백업 안 된 북마크 ${n}개` : ''),
-      "홈 화면에서 앱 아이콘을 삭제하면 가져온 음악과 북마크가 함께 지워집니다. 백업 파일은 '파일' 앱이나 iCloud Drive에 저장해 두세요.",
+      "홈 화면에서 앱 아이콘을 삭제하면 가져온 트랙과 북마크가 함께 지워집니다. 백업 파일은 '파일' 앱이나 iCloud Drive에 저장해 두세요.",
     ].join('\n');
   }
   function banner(id, html, buttons) {
@@ -1019,7 +1026,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       askPersist();
       if (ios && !standalone) {
-        banner('webInstall', '<b>앱으로 설치하세요</b><br>아래 <b>공유 버튼(□↑)</b> → <b>\'홈 화면에 추가\'</b>를 누르면 앱처럼 쓸 수 있습니다.<br><span style="color:#aaa">Safari에서 가져온 음악과 북마크는 설치한 앱에 보이지 않으니, 설치 후 앱에서 가져와 주세요.</span>', [['닫기', false, () => {}]]);
+        banner('webInstall', '<b>앱으로 설치하세요</b><br>아래 <b>공유 버튼(□↑)</b> → <b>\'홈 화면에 추가\'</b>를 누르면 앱처럼 쓸 수 있습니다.<br><span style="color:#aaa">Safari에서 가져온 트랙과 북마크는 설치한 앱에 보이지 않으니, 설치 후 앱에서 가져와 주세요.</span>', [['닫기', false, () => {}]]);
         return;
       }
       setTimeout(remind, 4000);

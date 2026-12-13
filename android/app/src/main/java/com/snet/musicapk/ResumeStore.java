@@ -51,7 +51,19 @@ final class ResumeStore {
         prefs.edit().remove("p:" + uri).putBoolean("d:" + uri, true).apply();
     }
 
-    /** 끝까지 들은 적이 있는 곡. 목록에 '완료'로 표시한다. */
+    /** 폴더의 청취 기록 초기화: 트랙별 들은 위치와 다 들음 표시, 폴더의 마지막 트랙을 지운다. */
+    void reset(String folder, Iterable<String> uris) {
+        SharedPreferences.Editor edit = prefs.edit();
+        for (String uri : uris) {
+            edit.remove("p:" + uri).remove("d:" + uri);
+        }
+        if (folder != null && !folder.isEmpty()) {
+            edit.remove("f:" + folder);
+        }
+        edit.apply();
+    }
+
+    /** 끝까지 들은 적이 있는 트랙. 목록에 100%로 표시한다. */
     boolean done(String uri) {
         return prefs.getBoolean("d:" + uri, false);
     }

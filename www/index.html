@@ -36,15 +36,31 @@
       <p id="browseInfo" class="info"></p>
       <button id="btnExportFolder" class="linkBtn" hidden>북마크 내보내기</button>
     </div>
+    <div id="folderProg" class="folderProg" hidden>
+      <div class="progLine"><span class="progBar"><i></i></span><span class="progTxt"></span></div>
+      <p id="folderLast" class="info ellipsis" hidden></p>
+    </div>
   </div>
   <ul id="browseList" class="list"></ul>
-  <p id="browseEmpty" class="empty" hidden>이 폴더에는 음악이 없습니다.</p>
+  <p id="browseEmpty" class="empty" hidden>이 폴더에는 트랙이 없습니다.</p>
   <div id="libBar" class="libBar" hidden>
     <span id="libCount" class="sub"></span>
-    <button id="libSort" class="pill"></button>
+    <div class="libBarRight"><div id="libView" class="viewSeg" role="group" aria-label="앨범 보기 방식" hidden><button data-v="grid" aria-label="격자 보기" title="격자 보기"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="4" y="4" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="13" y="4" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="4" y="13" width="7" height="7" rx="1.6" fill="currentColor"/><rect x="13" y="13" width="7" height="7" rx="1.6" fill="currentColor"/></svg></button><button data-v="flow" aria-label="넘겨 보기" title="넘겨 보기"><svg viewBox="0 0 24 24" width="18" height="18"><rect x="7" y="5" width="10" height="14" rx="1.8" fill="currentColor"/><rect x="2" y="8" width="3.4" height="8" rx="1.2" fill="currentColor" opacity=".55"/><rect x="18.6" y="8" width="3.4" height="8" rx="1.2" fill="currentColor" opacity=".55"/></svg></button></div><button id="libSort" class="pill"></button></div>
   </div>
   <div id="libWrap" class="libWrap" hidden>
     <ul id="libList" class="list"></ul>
+    <div id="shelf" class="shelf" hidden>
+      <div id="shelfStage" class="shelfStage"><div id="shelfRow" class="shelfRow"></div><button id="shelfStar" class="shelfStar" aria-label="앨범 즐겨찾기"></button></div>
+      <div class="shelfInfo">
+        <div id="shelfName" class="shelfName"></div>
+        <div id="shelfSub" class="shelfSub ellipsis"></div>
+        <div class="shelfNav">
+          <button id="shelfPrev" class="shelfArrow" aria-label="이전 앨범"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <span id="shelfIdx" class="shelfIdx"></span>
+          <button id="shelfNext" class="shelfArrow" aria-label="다음 앨범"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+    </div>
     <div id="rail" class="rail" hidden></div>
     <div id="railHint" class="railHint" hidden></div>
   </div>
@@ -60,7 +76,7 @@
   </div>
   <div id="libEmpty" class="access" hidden>
     <p id="libEmptyText"></p>
-    <button id="btnLibAccess" class="cta" hidden>음악 접근 허용</button>
+    <button id="btnLibAccess" class="cta" hidden>오디오 접근 허용</button>
   </div>
   <div id="access" class="access" hidden>
     <h2 id="accessTitle">파일 접근 권한이 필요합니다</h2>
@@ -110,7 +126,7 @@
     <div id="folderTime" class="folderTime">00:00 / 00:00</div>
   </div>
 
-  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z" fill="currentColor"/></svg><img id="art" alt="" hidden></div></div>
+  <div class="artWrap"><div id="gestureHint" class="gestureHint" hidden></div><div class="thumb"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z" fill="currentColor"/></svg><img id="art" alt="" hidden></div><svg class="tonearm" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="taBaseG" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" style="stop-color:var(--tb-hi)"/><stop offset="1" style="stop-color:var(--tb-edge)"/></linearGradient><linearGradient id="taTubeG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--ta-hi)"/><stop offset="1" style="stop-color:var(--ta-mid)"/></linearGradient><linearGradient id="taCapG" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" style="stop-color:var(--tp-hi)"/><stop offset="1" style="stop-color:var(--tp-edge)"/></linearGradient><linearGradient id="taBlockG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--tw-hi)"/><stop offset="1" style="stop-color:var(--tw-edge)"/></linearGradient><filter id="taShadow" x="-60%" y="-20%" width="220%" height="140%"><feDropShadow dx=".4" dy="1.3" stdDeviation="1.3" flood-color="#000" flood-opacity=".28"/></filter><filter id="taSoft" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="1" stdDeviation="1.6" flood-color="#000" flood-opacity=".25"/></filter></defs><circle cx="12" cy="80" r="9.6" fill="url(#taBaseG)" filter="url(#taSoft)"/><circle cx="12" cy="80" r="9.3" fill="none" style="stroke:var(--tb-line)" stroke-width=".3"/><circle cx="12" cy="80" r="6.9" fill="none" style="stroke:var(--tb-line)" stroke-width=".25"/><g class="armSwing" filter="url(#taShadow)"><g transform="translate(12 80) rotate(15.8)"><rect x="-.8" y="0" width="1.6" height="5" fill="url(#taTubeG)"/><rect x="-3" y="4.4" width="6" height="8.8" rx="2.2" fill="url(#taBlockG)"/><path d="M-3 8.3h6" style="stroke:var(--tw-line)" stroke-width=".3"/><rect x="-.8" y="-55.8" width="1.6" height="56" rx=".8" fill="url(#taTubeG)"/><circle r="4.6" fill="url(#taCapG)"/><circle r="4.6" fill="none" style="stroke:var(--tp-rim)" stroke-width=".3"/><circle r="2.2" style="fill:var(--tp-in)"/><circle r=".75" style="fill:var(--highlight)"/><rect x="-1.2" y="-57.8" width="2.4" height="2.6" rx=".7" fill="url(#taBlockG)"/><g transform="translate(0 -57.2) rotate(24)"><path d="M-2.3 0 h4.6 l.35 -7.8 q0 -1.3 -1.3 -1.3 h-2.7 q-1.3 0 -1.3 1.3 z" fill="url(#taBlockG)"/><rect x="-1.55" y="-2.3" width="3.1" height=".5" rx=".25" style="fill:var(--highlight)"/><path d="M-2.45 -6.4 h-1.5 q-.7 0 -.7 -.7 v-.6" fill="none" style="stroke:var(--tw-hi)" stroke-width=".75" stroke-linecap="round" stroke-linejoin="round"/></g></g></g></svg></div>
 
   <div class="titleRow">
     <div class="titleText">
@@ -148,6 +164,9 @@
   <div class="setScroll">
     <h2 class="sec">색상 테마</h2>
     <div class="panel"><div id="themeChips" class="chips"></div></div>
+
+    <h2 class="sec">디자인 테마</h2>
+    <div class="panel"><div id="artShapeChips" class="chips"></div></div>
 
     <h2 class="sec">건너뛰기 시간</h2>
     <div class="panel">
@@ -418,15 +437,15 @@
       </div>
       <button id="guideClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
+    <input id="guideTitle" class="guideTitle" type="text" maxlength="60" placeholder="제목을 입력하세요" enterkeyhint="done" autocomplete="off">
     <div id="guidePages" class="chips scroll guidePages"></div>
     <div id="guideView" class="guideView"><canvas id="guideCanvas" width="1080" height="1080"></canvas></div>
-    <div class="excerptOption guideOpt"><span>나누기</span><div id="guideSplit" class="chips"></div></div>
     <div class="excerptOption guideOpt"><span>배경</span><div id="guideBgs" class="chips"></div></div>
     <div id="guideColors" class="guideColors"></div>
     <input id="guideFile" type="file" accept="image/*" hidden>
     <div class="exportActions">
-      <button id="guideSave" class="cta">모두 저장</button>
-      <button id="guideShare" class="cta ghost">이 장 공유</button>
+      <button id="guideSave" class="cta">저장하기</button>
+      <button id="guideShare" class="cta ghost">공유하기</button>
     </div>
   </div>
 </div>
@@ -454,10 +473,11 @@
     </div>
     <div id="exportScopes" class="chips"></div>
     <pre id="exportPreview"></pre>
+    <!-- 이미지(트랙 가이드)가 주된 내보내기. 텍스트는 아래 한 줄에 둘. -->
+    <button id="exportImage" class="cta exportMain">이미지로 내보내기</button>
     <div class="exportActions">
-      <button id="exportSave" class="cta">파일로 저장</button>
-      <button id="exportShare" class="cta ghost">공유하기</button>
-      <button id="exportImage" class="cta ghost">이미지로</button>
+      <button id="exportSave" class="cta ghost">텍스트 저장</button>
+      <button id="exportShare" class="cta ghost">텍스트 공유</button>
     </div>
   </div>
 </div>

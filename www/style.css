@@ -141,6 +141,10 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .act svg { width: 18px; height: 18px; }
 .act.star svg { width: 21px; height: 21px; }
 .act.star.on { color: var(--highlight); }
+/* 목록의 즐겨찾기도 앨범 별처럼 동그란 박스 안에 */
+.list .act.star:not(.albumStar) { width: 34px; height: 34px; margin: 0 1px; border-radius: 50%; color: #fff; background: rgba(0,0,0,.38); backdrop-filter: blur(8px); }
+.list .act.star:not(.albumStar) svg { width: 19px; height: 19px; }
+.list .act.star.on:not(.albumStar) { color: var(--highlight); }
 .textAct { flex: none; padding: 8px 4px; font-size: 12px; color: var(--dim); }
 .empty { text-align: center; color: var(--dim); margin: 56px 0 auto; font-size: 14px; flex: 1; }
 
@@ -193,6 +197,13 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 #exportPreview { margin: 14px 0; padding: 12px; max-height: 40vh; overflow: auto; border-radius: 12px; background: rgba(var(--ink),.07); font-family: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .exportActions { display: flex; gap: 8px; flex: none; }
 .exportActions .cta { flex: 1; }
+/* 내보내기 창: 이미지가 한 줄 전체 주된 버튼, 그 아래 텍스트 저장·공유 두 개 */
+.cta.exportMain { display: block; width: 100%; flex: none; margin: 4px 0 8px; }
+.cta.exportMain[hidden] { display: none; }
+.exportActions .cta { min-width: 0; padding-left: 10px; padding-right: 10px; white-space: nowrap; }
+/* 이미지 내보내기: 맨 위 제목 입력 */
+.guideTitle { display: block; width: 100%; flex: none; margin-top: 12px; padding: 11px 12px; font: inherit; font-size: 15px; font-weight: 600; color: var(--fg); background: var(--glass); border: 1px solid transparent; border-radius: 10px; outline: none; user-select: text; -webkit-user-select: text; }
+.guideTitle:focus { border-color: rgba(var(--ink),.4); }
 .cta.ghost { background: rgba(var(--ink),.14); color: var(--fg); }
 .infoRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; min-height: 18px; }
 .infoRow .info { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
@@ -256,6 +267,12 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .searchBar .textBtn { flex: none; margin: 0; padding: 8px 2px; }
 .libBar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; margin-top: 6px; }
 .libBar .sub { margin: 0; }
+.libBarRight { display: flex; align-items: center; gap: 8px; }
+/* 앨범 보기 방식: 격자 / 넘겨 보기. 고른 쪽만 채워진다. */
+.viewSeg { display: flex; padding: 3px; gap: 2px; border-radius: 18px; background: rgba(var(--ink),.1); }
+.viewSeg[hidden] { display: none; }
+.viewSeg button { width: 36px; height: 28px; border-radius: 14px; display: grid; place-items: center; color: var(--dim); transition: background .2s, color .2s; }
+.viewSeg button.on { background: var(--solid); color: var(--onSolid); }
 .libWrap { position: relative; flex: 1; min-height: 0; display: flex; touch-action: pan-y; }
 .libWrap .list { margin-top: 8px; padding-right: 30px; }
 .libWrap .list.noRail { padding-right: 12px; }
@@ -563,13 +580,49 @@ input, textarea, button, select { font-family: inherit; }
 .progTxt { flex: none; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .progLine.done .progBar i { background: rgba(var(--ink),.45); }
 .progLine.done .progTxt { color: var(--highlight); font-weight: 600; }
-/* 재생목록 행 오른쪽: 퍼센트 아래 짧은 막대 */
-.plSide { flex: none; width: 48px; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; margin-left: 10px; pointer-events: none; }
-.plSide b { font-size: 13px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -.2px; color: rgba(var(--ink),.9); }
-.list li.plRow .plSide { margin-right: 2px; }
-.list li:not(.plRow) .plSide { margin-right: 6px; }
-.plSide .progBar { flex: none; width: 100%; height: 3px; }
-.plSide.done b { color: var(--highlight); }
+/* 연 폴더 위쪽: 들은 만큼 막대와 마지막으로 들은 트랙 */
+.folderProg { flex: none; padding: 2px 0 4px; }
+.folderProg[hidden], #folderLast[hidden] { display: none; }
+.folderProg .progLine { margin-top: 4px; }
+.folderProg .progBar { height: 4px; }
+.folderProg .progTxt { font-size: 12px; }
+#folderLast { margin-top: 4px; }
+/* 폴더 줄: 이름 아래 '음악 N개 · 34%'와 얇은 막대, 바로 아래 하위 줄에 재생 중·이어듣기 트랙 */
+.list .dirBar { display: block; height: 3px; margin-top: 7px; }
+.list .dirBar.done i { background: rgba(var(--ink),.45); }
+.list li.grouped { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.list li.grouped .main { padding-bottom: 8px; }
+.list li.dirTrack { margin-top: 0; padding: 0 10px 0 64px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.list li.dirTrack[hidden] { display: none; }
+.list li.dirTrack .main { gap: 8px; padding: 2px 0 12px; }
+.dtIcon { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--ink),.12); color: var(--fg); }
+.dtIcon svg { width: 11px; height: 11px; }
+.dtIcon.live { background: var(--highlight); color: #1a1a1a; }
+.dtIcon.live svg { width: 12px; height: 12px; }
+/* 이퀄라이저: 같은 박자로 1 → 2 → 3 차례로 솟았다 내려앉아 물결처럼 지나간다. */
+/* 꼭대기가 1 → 2 → 3 → 2 → 1 … 로 쉬지 않고 왕복한다. 꼭대기 옆 막대는 반쯤 따라 올라와 파도처럼 이어진다. */
+.dtIcon.live rect { fill: currentColor; transform-box: fill-box; transform-origin: 50% 100%; animation: 1.4s ease-in-out infinite; }
+.dtIcon.live .eq1 { animation-name: eqWave1; }
+.dtIcon.live .eq2 { animation-name: eqWave2; }
+.dtIcon.live .eq3 { animation-name: eqWave3; }
+@keyframes eqWave1 {
+  0% { transform: scaleY(1); } 12.5% { transform: scaleY(.65); } 25% { transform: scaleY(.3); }
+  75% { transform: scaleY(.3); } 87.5% { transform: scaleY(.65); } 100% { transform: scaleY(1); }
+}
+@keyframes eqWave2 {
+  0% { transform: scaleY(.3); } 12.5% { transform: scaleY(.65); } 25% { transform: scaleY(1); } 37.5% { transform: scaleY(.65); }
+  50% { transform: scaleY(.3); } 62.5% { transform: scaleY(.65); } 75% { transform: scaleY(1); } 87.5% { transform: scaleY(.65); } 100% { transform: scaleY(.3); }
+}
+@keyframes eqWave3 {
+  0% { transform: scaleY(.3); } 25% { transform: scaleY(.3); } 37.5% { transform: scaleY(.65); }
+  50% { transform: scaleY(1); } 62.5% { transform: scaleY(.65); } 75% { transform: scaleY(.3); } 100% { transform: scaleY(.3); }
+}
+@media (prefers-reduced-motion: reduce) { .dtIcon.live rect { animation: none; transform: scaleY(.7); } }
+.dtTag { flex: none; font-size: 11px; font-weight: 700; color: var(--highlight); }
+.dtName { flex: 1; min-width: 0; font-size: 13px; color: rgba(var(--ink),.85); }
+.list li.dirTrack .chev { margin-right: 10px; }
+.list li.grouped.on { box-shadow: inset 0 1px 0 var(--glassEdge), inset 1px 0 0 var(--glassEdge), inset -1px 0 0 var(--glassEdge); }
+.list li.dirTrack.on { box-shadow: inset 0 -1px 0 var(--glassEdge), inset 1px 0 0 var(--glassEdge), inset -1px 0 0 var(--glassEdge); }
 .sheetProg { flex: none; margin-top: 6px; }
 .sheetProg .progLine { margin-top: 0; }
 .sheetProg .progBar { height: 4px; }

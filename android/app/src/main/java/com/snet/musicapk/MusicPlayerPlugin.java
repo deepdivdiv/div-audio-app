@@ -347,7 +347,7 @@ public class MusicPlayerPlugin extends Plugin {
                 result.put("tracks", LibraryScanner.scan(getContext()));
                 call.resolve(result);
             } catch (Exception e) {
-                call.reject("음악 목록을 읽지 못했습니다.");
+                call.reject("트랙 목록을 읽지 못했습니다.");
             }
         }).start();
     }
@@ -1091,6 +1091,19 @@ public class MusicPlayerPlugin extends Plugin {
             result.put("lastFolder", lastFolder);
         }
         call.resolve(result);
+    }
+
+    /** 폴더의 청취 기록을 지운다. 북마크와 재생 기록(달력)은 그대로 둔다. */
+    @PluginMethod
+    public void resetResume(PluginCall call) {
+        String folder = call.getString("folder", "");
+        JSONArray uris = call.getArray("uris");
+        java.util.List<String> list = new java.util.ArrayList<>();
+        for (int i = 0; uris != null && i < uris.length(); i++) {
+            list.add(uris.optString(i));
+        }
+        new ResumeStore(getContext()).reset(folder, list);
+        call.resolve();
     }
 
     @PluginMethod
