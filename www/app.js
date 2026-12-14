@@ -227,7 +227,8 @@
     playlist: '<svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 12.5 21.5 16 15 19.5z" fill="currentColor"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     listAdd: '<svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    grip: '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    // 끌기 손잡이: 점 6개(2줄 × 3칸)
+    grip: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
   const CHEVRON = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -3762,7 +3763,7 @@
       // 재생목록: 손잡이를 끌어 순서를 바꾸고, 휴지통으로 뺀다.
       if (c.playlist) {
         $('btnCollMarks').hidden = $('btnCollMenu').hidden = false;
-        if (c.tracks.length > 1) $('sheetPath').textContent += ' · ≡ 끌어서 순서 변경';
+        if (c.tracks.length > 1) $('sheetPath').textContent += ' · ⠿ 끌어서 순서 변경';
         $('sheetEmpty').textContent = '비어 있는 재생목록입니다.';
         const add = row({ tile: 'plus', name: '트랙 추가', sub: '검색해서 넣기', onTap: () => openPicker(c) });
         add.classList.add('newRow');

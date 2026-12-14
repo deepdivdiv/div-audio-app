@@ -61,3 +61,4 @@ Android 제품 종류(flavor), `android/app/build.gradle`:
 - 남은 일: Play/원스토어에 올리기. iOS는 이번 변경을 빌드·테스트하지 않았다.
 - 2026-12-13: 스토어 소개 문구(`store/listing.md`), 개인정보처리방침, 웹 페이지, 출시 점검표의 '음악', '곡'을 '트랙'으로 바꾸고 2.5 새 기능을 소개 문구에 넣었다. Play 카테고리 이름 '음악 및 오디오'는 구글이 정한 이름이라 그대로 둔다.
 - 2026-12-14: 회사 PC에서 2.5 (빌드 17) 서명 빌드. `release/DIV_AUDIO_APP-2.5(17).aab`, `release/DIV_AUDIO_APP_onestore-2.5(17).apk`. 회사 PC에는 `keystore/`가 있다. PC 프로그램(`D:/git_home/div_audio_pc`)에 `npm run port`로 LP 디자인 테마를 옮기고 1.7.0으로 빌드(`dist/DIV_AUDIO_APP_Setup_1.7.0.exe`, Portable). 폰 코드가 바뀌어 `tools/port-www.js`의 고칠 자리 10곳과 잘려 나간 변수(`browsing`, `nowArtist`, `libTagEdit` 등)를 맞췄다.
+- 2026-12-14: 재생목록 끌기 손잡이를 점 6개로(평소 옅게, 마우스 올리면·끄는 중 진하게), LP 판 가장자리 계단 현상 없앰. PC 1.7.0에 재생목록 저장·불러오기, 도구줄 개편(추가 ▾, 재생목록 ▾, 정렬·비우기 아이콘), 재생 중인 폴더 표시(아이콘 자리 막대, 시안 B), 좁은 창에서 패널 아이콘으로 창 넓혀 보기를 넣고 `dist/1.7.0`에 다시 빌드. PC 코드는 바깥 저장소(`D:/git_home`)에 `div_audio_pc` 폴더만 커밋한다(다른 프로젝트 변경이 섞여 있다).

@@ -469,8 +469,11 @@ input, textarea, button, select { font-family: inherit; }
 /* 재생목록 */
 .list li.newRow .tile { color: var(--highlight); }
 .tile.playlist { color: var(--fg); }
-.grip { flex: none; width: 40px; height: 44px; display: grid; place-items: center; color: var(--dim); touch-action: none; cursor: grab; }
-.grip svg { width: 20px; height: 20px; }
+/* 끌기 손잡이: 평소에는 줄 끝에 옅게, 마우스를 올리면 조금 더, 끄는 중에는 진하게 */
+.grip { flex: none; width: 28px; height: 44px; margin-right: -6px; display: grid; place-items: center; color: var(--fg); opacity: .28; touch-action: none; cursor: grab; transition: opacity .15s ease; }
+.grip svg { width: 18px; height: 18px; }
+@media (hover: hover) { .list li.plRow:hover .grip { opacity: .5; } .grip:hover { opacity: .65; } }
+.list li.plRow.dragging .grip { opacity: .9; cursor: grabbing; }
 .list li.plRow { transition: transform .15s ease; }
 .list li.plRow.dragging { transition: none; position: relative; z-index: 2; background: var(--panel); backdrop-filter: blur(16px); box-shadow: 0 8px 22px rgba(0,0,0,.35); }
 .infoTools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; flex: none; }
