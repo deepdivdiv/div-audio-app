@@ -3683,6 +3683,73 @@
   $('btnImport').onclick = importMarks;
   $('btnImportSheet').onclick = importMarks;
 
+  // ---- 전체 내보내기와 들여오기 ----
+  // 앱 저장소(재생 기록, 북마크, 재생목록, 설정)와 네이티브 이어 듣기 기록(위치, 다 들음, 폴더별 마지막 트랙)을 파일 하나로.
+  // 원스토어판에서 Play판으로, 또는 새 폰으로 옮길 때 쓴다.
+  const FULL_SKIP = k => k.startsWith('__'); // 브라우저 미리보기·PWA의 이어 듣기는 exportResume이 따로 담는다.
+  if (isIOS || B.web) $('btnFullExport').textContent = '전체 내보내기 (파일 앱)';
+  $('btnFullExport').onclick = async () => {
+    try {
+      await pullListens();
+      flushLog();
+      const storage = {};
+      for (const k of Object.keys(localStorage)) if (!FULL_SKIP(k)) storage[k] = localStorage.getItem(k);
+      const resume = typeof B.exportResume === 'function' ? await B.exportResume() : null;
+      const text = JSON.stringify({ app: 'DIV AUDIO APP', type: 'full', version: 1, exportedAt: new Date().toISOString(), storage, resume });
+      await B.saveText(`DAA_전체백업_${stamp()}.json`, text);
+      toast(SAVED_TEXT);
+    } catch (e) { toast('파일을 저장하지 못했습니다.'); }
+  };
+  // 같은 날 같은 트랙은 더 오래 들은 쪽을 남긴다. 같은 파일을 두 번 들여와도 시간이 두 배가 되지 않는다.
+  function mergeMonth(cur, inc) {
+    for (const [dd, day] of Object.entries(inc || {})) {
+      const to = cur[dd] || (cur[dd] = {});
+      for (const [uri, e] of Object.entries(day || {})) {
+        const have = to[uri];
+        if (!have || (Number(e.s) || 0) > (Number(have.s) || 0)) to[uri] = { ...e, n: Math.max(Number(e.n) || 0, have ? Number(have.n) || 0 : 0) };
+      }
+    }
+    return cur;
+  }
+  $('btnFullImport').onclick = async () => {
+    let picked;
+    try { picked = await B.pickText(); } catch (e) { toast(e.message || '파일을 읽지 못했습니다.'); return; }
+    if (picked.cancelled) return;
+    let data;
+    try { data = JSON.parse(picked.text || ''); } catch (e) { data = null; }
+    if (!data || data.type !== 'full' || !data.storage || typeof data.storage !== 'object') {
+      toast(data && data.type === 'bookmarks' ? '북마크 백업 파일입니다. 북마크 백업의 \'백업 파일 들여오기\'를 써 주세요.' : '전체 내보내기 파일이 아닙니다.');
+      return;
+    }
+    const keys = Object.keys(data.storage), days = keys.filter(k => k.startsWith('hist:')).length;
+    if (!confirm(`전체 내보내기 파일을 들여올까요?\n(${(data.exportedAt || '').slice(0, 10)} 저장, 재생 기록 ${days}개월)\n\n재생 기록과 북마크는 지금 것에 합치고, 설정과 재생목록은 파일 것으로 바뀝니다.`)) return;
+    try {
+      await pullListens();
+      flushLog();
+      clearTimeout(logTimer); logTimer = 0; logDirty.clear();
+      let marksAdded = 0;
+      for (const k of keys) {
+        const v = data.storage[k];
+        if (typeof v !== 'string' || FULL_SKIP(k)) continue;
+        if (k.startsWith('hist:')) {
+          const merged = mergeMonth(load(k, {}), JSON.parse(v));
+          localStorage.setItem(k, JSON.stringify(merged));
+          delete logMonths[k.slice(5)]; // 화면이 들고 있던 달 기록은 다시 읽는다.
+        } else if (k === 'bookmarks') {
+          marksAdded = mergeMarks(fromBackup({ type: 'bookmarks', bookmarks: JSON.parse(v) }));
+        } else {
+          localStorage.setItem(k, v);
+        }
+      }
+      let resumed = 0;
+      if (data.resume && typeof B.importResume === 'function') resumed = ((await B.importResume(data.resume)) || {}).added || 0;
+      alert(`들여왔습니다.\n재생 기록 ${days}개월, 북마크 ${marksAdded}개, 이어 듣기 위치 ${resumed}개\n\n앱을 다시 불러옵니다.`);
+      location.reload();
+    } catch (e) {
+      toast('들여오지 못했습니다. 저장 공간이 부족하거나 파일이 손상되었습니다.');
+    }
+  };
+
   // ---- 취침 예약 ----
   const SLEEP_CHOICES = [10, 15, 30, 45, 60, 90];
   function sleepText() {

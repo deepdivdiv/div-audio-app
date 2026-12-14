@@ -889,6 +889,17 @@
       delete r.f[folder];
       localStorage.setItem(RESUME_KEY, JSON.stringify(r));
     },
+    // 전체 내보내기와 들여오기. 들여올 때 이 기기에 이미 있는 위치는 그대로 둔다.
+    exportResume: async () => { const r = readResume(); return { p: r.p, d: Object.keys(r.d || {}), f: r.f, last: r.last }; },
+    importResume: async data => {
+      const r = readResume(); r.d = r.d || {}; let added = 0;
+      for (const [u, v] of Object.entries(data.p || {})) if (v > 0 && !r.p[u]) { r.p[u] = v; added++; }
+      for (const u of data.d || []) r.d[u] = true;
+      for (const [k, v] of Object.entries(data.f || {})) if (!r.f[k]) r.f[k] = v;
+      if (data.last && !r.last) r.last = data.last;
+      localStorage.setItem(RESUME_KEY, JSON.stringify(r));
+      return { added };
+    },
     setSleep: async (delay, endOfTrack) => {
       clearTimeout(sleepTimer);
       sleepAt = delay ? Date.now() + delay : 0;

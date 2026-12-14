@@ -1106,6 +1106,25 @@ public class MusicPlayerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 전체 내보내기: 트랙별 들은 위치, 다 들음, 폴더별 마지막 트랙 */
+    @PluginMethod
+    public void exportResume(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(new ResumeStore(getContext()).dump()));
+        } catch (JSONException e) {
+            call.reject("이어 듣기 기록을 읽지 못했습니다.");
+        }
+    }
+
+    /** 전체 들여오기. 이 기기에 없는 위치만 채운다. */
+    @PluginMethod
+    public void importResume(PluginCall call) {
+        JSObject data = call.getObject("data", new JSObject());
+        JSObject result = new JSObject();
+        result.put("added", new ResumeStore(getContext()).restore(data));
+        call.resolve(result);
+    }
+
     @PluginMethod
     public void setSleep(PluginCall call) {
         long delay = call.getDouble("delay", 0.0).longValue();

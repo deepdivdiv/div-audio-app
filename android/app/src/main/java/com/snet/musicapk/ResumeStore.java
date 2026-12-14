@@ -83,4 +83,47 @@ final class ResumeStore {
     String lastFolder() {
         return prefs.getString("last", null);
     }
+
+    /** 전체 내보내기: { p: {uri: 위치}, d: [uri], f: {폴더: uri}, last: 폴더 } */
+    org.json.JSONObject dump() throws org.json.JSONException {
+        org.json.JSONObject p = new org.json.JSONObject(), f = new org.json.JSONObject(), out = new org.json.JSONObject();
+        org.json.JSONArray d = new org.json.JSONArray();
+        for (java.util.Map.Entry<String, ?> e : prefs.getAll().entrySet()) {
+            String k = e.getKey();
+            Object v = e.getValue();
+            if (k.startsWith("p:") && v instanceof Long) p.put(k.substring(2), v);
+            else if (k.startsWith("d:") && Boolean.TRUE.equals(v)) d.put(k.substring(2));
+            else if (k.startsWith("f:") && v instanceof String) f.put(k.substring(2), v);
+        }
+        out.put("p", p).put("d", d).put("f", f);
+        String last = lastFolder();
+        if (last != null) out.put("last", last);
+        return out;
+    }
+
+    /** 전체 들여오기. 이 기기에 이미 있는 위치와 마지막 트랙은 그대로 두고 없는 것만 채운다. 돌려주는 값: 채운 위치 수 */
+    int restore(org.json.JSONObject in) {
+        SharedPreferences.Editor edit = prefs.edit();
+        int added = 0;
+        org.json.JSONObject p = in.optJSONObject("p"), f = in.optJSONObject("f");
+        org.json.JSONArray d = in.optJSONArray("d");
+        if (p != null) {
+            for (java.util.Iterator<String> it = p.keys(); it.hasNext(); ) {
+                String uri = it.next();
+                long pos = p.optLong(uri, 0);
+                if (pos > 0 && !prefs.contains("p:" + uri)) { edit.putLong("p:" + uri, pos); added++; }
+            }
+        }
+        for (int i = 0; d != null && i < d.length(); i++) edit.putBoolean("d:" + d.optString(i), true);
+        if (f != null) {
+            for (java.util.Iterator<String> it = f.keys(); it.hasNext(); ) {
+                String folder = it.next();
+                if (!prefs.contains("f:" + folder)) edit.putString("f:" + folder, f.optString(folder));
+            }
+        }
+        String last = in.optString("last", "");
+        if (!last.isEmpty() && lastFolder() == null) edit.putString("last", last);
+        edit.apply();
+        return added;
+    }
 }

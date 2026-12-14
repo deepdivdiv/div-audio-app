@@ -50,4 +50,32 @@ final class ResumeStore {
     func lastUri(_ folder: String) -> String? { prefs.string(forKey: "f:" + folder) }
 
     func lastFolder() -> String? { prefs.string(forKey: "last") }
+
+    /// 전체 내보내기: ["p": [uri: 위치], "d": [uri], "f": [폴더: uri], "last": 폴더]
+    func dump() -> [String: Any] {
+        var p: [String: Any] = [:], f: [String: Any] = [:], d: [String] = []
+        for (k, v) in prefs.dictionaryRepresentation() {
+            if k.hasPrefix("p:"), let n = v as? NSNumber { p[String(k.dropFirst(2))] = n.int64Value }
+            else if k.hasPrefix("d:"), (v as? Bool) == true { d.append(String(k.dropFirst(2))) }
+            else if k.hasPrefix("f:"), let s = v as? String { f[String(k.dropFirst(2))] = s }
+        }
+        var out: [String: Any] = ["p": p, "d": d, "f": f]
+        if let last = lastFolder() { out["last"] = last }
+        return out
+    }
+
+    /// 전체 들여오기. 이 기기에 이미 있는 위치와 마지막 트랙은 그대로 두고 없는 것만 채운다. 돌려주는 값: 채운 위치 수
+    func restore(_ data: [String: Any]) -> Int {
+        var added = 0
+        for (uri, v) in data["p"] as? [String: Any] ?? [:] {
+            let pos = (v as? NSNumber)?.int64Value ?? 0
+            if pos > 0 && prefs.object(forKey: "p:" + uri) == nil { prefs.set(NSNumber(value: pos), forKey: "p:" + uri); added += 1 }
+        }
+        for uri in data["d"] as? [String] ?? [] { prefs.set(true, forKey: "d:" + uri) }
+        for (folder, v) in data["f"] as? [String: Any] ?? [:] {
+            if let uri = v as? String, prefs.string(forKey: "f:" + folder) == nil { prefs.set(uri, forKey: "f:" + folder) }
+        }
+        if let last = data["last"] as? String, !last.isEmpty, lastFolder() == nil { prefs.set(last, forKey: "last") }
+        return added
+    }
 }

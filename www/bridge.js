@@ -33,6 +33,8 @@
       setQueue: (tracks, index, position, play, folder, name) => native.setQueue({ tracks, index, position, play, folder, name }),
       getResume: (folder, uris) => native.getResume({ folder, uris }),
       resetResume: (folder, uris) => native.resetResume({ folder, uris }),
+      exportResume: () => native.exportResume(),
+      importResume: data => native.importResume({ data }),
       setSleep: (delay, endOfTrack) => native.setSleep({ delay, endOfTrack }),
       setRepeat: mode => native.setRepeat({ mode }),
       shareFile: (name, mime, payload) => native.shareFile({ name, mime, ...payload }),
@@ -200,6 +202,16 @@
       for (const u of uris) { delete r.p[u]; if (r.d) delete r.d[u]; }
       delete r.f[folder];
       localStorage.setItem('__mockResume', JSON.stringify(r));
+    },
+    exportResume: async () => { const r = R(); return { p: r.p, d: Object.keys(r.d || {}), f: r.f, last: r.last }; },
+    importResume: async data => {
+      const r = R(); r.d = r.d || {}; let added = 0;
+      for (const [u, v] of Object.entries(data.p || {})) if (v > 0 && !r.p[u]) { r.p[u] = v; added++; }
+      for (const u of data.d || []) r.d[u] = true;
+      for (const [k, v] of Object.entries(data.f || {})) if (!r.f[k]) r.f[k] = v;
+      if (data.last && !r.last) r.last = data.last;
+      localStorage.setItem('__mockResume', JSON.stringify(r));
+      return { added };
     },
     setSleep: async (delay, end) => { sleepAt = delay ? Date.now() + delay : 0; sleepEnd = !!end; emit(); },
     setRepeat: async mode => { repeat = mode; window.__repeat = mode; },

@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "setSleep", "setRepeat", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "exportResume", "importResume", "setSleep", "setRepeat", "setEq", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -500,6 +500,16 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     @objc func resetResume(_ call: CAPPluginCall) {
         resume.reset(folder: call.getString("folder", ""), uris: call.options["uris"] as? [String] ?? [])
         call.resolve()
+    }
+
+    /// 전체 내보내기: 트랙별 들은 위치, 다 들음, 폴더별 마지막 트랙
+    @objc func exportResume(_ call: CAPPluginCall) {
+        call.resolve(resume.dump())
+    }
+
+    /// 전체 들여오기. 이 기기에 없는 위치만 채운다.
+    @objc func importResume(_ call: CAPPluginCall) {
+        call.resolve(["added": resume.restore(call.options["data"] as? [String: Any] ?? [:])])
     }
 }
 
