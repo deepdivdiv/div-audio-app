@@ -168,6 +168,16 @@
     <h2 class="sec">디자인 테마</h2>
     <div class="panel"><div id="artShapeChips" class="chips"></div></div>
 
+    <div class="secRow">
+      <h2 class="sec">앨범아트 숨기기</h2>
+      <button id="artHideToggle" class="switch" role="switch" aria-label="앨범아트 숨기기"><i></i></button>
+    </div>
+    <div class="panel"><p class="setNote first">재생 화면과 목록의 앨범아트를 흐리게 가립니다. 기본은 가운데 음표 둘레에 트랙 소리에 맞춘 물결이 퍼지고, LP는 크림색 라벨의 검은 레코드로 보입니다.</p></div>
+
+    <h2 class="sec">앨범아트가 없을 때</h2>
+    <div class="panel"><div id="noArtChips" class="chips"></div><p class="setNote">앨범아트가 없는 트랙의 재생 화면과 목록에 보여 줄 그림입니다.</p></div>
+    <input id="noArtFile" type="file" accept="image/*" hidden>
+
     <h2 class="sec">건너뛰기 시간</h2>
     <div class="panel">
       <div class="setLabel">뒤로 <span id="skipBackValue" class="setValue"></span></div>

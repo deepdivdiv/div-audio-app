@@ -17,8 +17,8 @@ android {
         applicationId "com.snet.musicapk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 18
-        versionName "2.5.1"
+        versionCode 19
+        versionName "2.5.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -34,7 +34,8 @@ android {
         // 지금까지 쓰던 앱. 패키지가 같아서 덮어 설치하면 북마크가 유지된다.
         personal {
             dimension "distribution"
-            buildConfigField "boolean", "STORE", "false"
+            // -PstoreMode를 주면 테스트 앱이 스토어판처럼 동작한다(폴더 연결, 연결한 폴더만 라이브러리에). 폰 테스트용.
+            buildConfigField "boolean", "STORE", project.hasProperty('storeMode') ? "true" : "false"
         }
         // Google Play 버전. 패키지 ID는 첫 업로드 뒤에는 바꿀 수 없다.
         store {

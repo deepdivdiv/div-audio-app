@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 테스트용(personal) 앱은 아이콘 바탕을 검은색으로 해서 스토어판과 헷갈리지 않게 한다. -->
+<resources>
+    <color name="ic_launcher_background">#000000</color>
+</resources>

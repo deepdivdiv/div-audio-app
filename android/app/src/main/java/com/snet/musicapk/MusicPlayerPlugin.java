@@ -80,6 +80,7 @@ public class MusicPlayerPlugin extends Plugin {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService thumbs = Executors.newFixedThreadPool(2);
+    private final ExecutorService beats = Executors.newSingleThreadExecutor();
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
 
@@ -128,6 +129,7 @@ public class MusicPlayerPlugin extends Plugin {
     protected void handleOnDestroy() {
         main.removeCallbacks(ticker);
         thumbs.shutdownNow();
+        beats.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
         }
@@ -344,7 +346,18 @@ public class MusicPlayerPlugin extends Plugin {
                 return;
             }
             try {
-                result.put("tracks", LibraryScanner.scan(getContext()));
+                JSArray tracks = LibraryScanner.scan(getContext());
+                // 스토어판은 연결한 폴더 아래 파일만 보여 준다. 폰 전체의 음원(벨소리 폴더, 다른 앱 녹음 등)이 섞이지 않게.
+                if (BuildConfig.STORE) {
+                    List<String> roots = TreeBrowser.rootPaths(getContext());
+                    JSArray kept = new JSArray();
+                    for (int i = 0; i < tracks.length(); i++) {
+                        JSONObject t = tracks.optJSONObject(i);
+                        if (t != null && TreeBrowser.under(roots, t.optString("dir"))) kept.put(t);
+                    }
+                    tracks = kept;
+                }
+                result.put("tracks", tracks);
                 call.resolve(result);
             } catch (Exception e) {
                 call.reject("트랙 목록을 읽지 못했습니다.");
@@ -476,6 +489,25 @@ public class MusicPlayerPlugin extends Plugin {
             }
             call.resolve(result);
         }).start();
+    }
+
+    /** 앨범아트 숨기기의 음표 물결용: 트랙의 from~to ms 구간에서 소리가 커지는 순간(비트)을 찾는다. */
+    @PluginMethod
+    public void scanBeats(PluginCall call) {
+        String uriText = call.getString("uri");
+        // getLong은 JS 정수(Integer)를 못 읽고 기본값을 준다. 그래서 optLong으로 읽는다.
+        long from = call.getData().optLong("from", 0L);
+        long to = call.getData().optLong("to", from + 30000);
+        if (uriText == null) { call.reject("uri"); return; }
+        beats.execute(() -> {
+            try {
+                Uri uri = Uri.parse(uriText);
+                if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) { call.reject("zip"); return; }
+                call.resolve(BeatScanner.scan(getContext(), uri, from, to));
+            } catch (Exception e) {
+                call.reject("scan");
+            }
+        });
     }
 
     /**

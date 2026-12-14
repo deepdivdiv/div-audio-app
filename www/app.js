@@ -18,6 +18,8 @@
   // ---- 저장 ----
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  // 앨범아트가 없는 트랙에 보여 줄 그림(설정에서 고른 이미지, data URL). 없으면 음표 그림.
+  let noArtImage = load('noArtImage', null);
   const marks = () => load('bookmarks', []);
 
   // ---- 시간 ----
@@ -123,7 +125,10 @@
     liveProgress();
   }
   // 같은 앨범의 곡으로 넘어갈 때 깜빡이지 않도록 결과가 온 뒤에만 교체한다.
+  let realArt = null; // 트랙에 실제로 들어 있는 앨범아트(없으면 null)
   function setArt(url) {
+    realArt = url || null;
+    url = url || noArtImage;
     if (url === currentArt) return;
     currentArt = url;
     $('art').hidden = !url;
@@ -253,6 +258,7 @@
     }
   }, { rootMargin: '200px' });
   function showThumb(tileEl, url) {
+    url = url || noArtImage;
     if (!url) return;
     const img = el('img');
     img.alt = ''; img.src = url;
@@ -1194,6 +1200,7 @@
     const note = B.web ? `'${d.name}'을(를) 앱에서 지울까요?\n'파일' 앱의 원본은 지워지지 않습니다.` : `'${d.name}' 폴더 연결을 해제할까요?\n폰의 파일은 지워지지 않습니다.`;
     if (!confirm(note)) return;
     const r = await B.removeFolder(d.tree);
+    library = null; // 트랙·앨범 탭은 연결한 폴더 안의 파일만 보여 준다.
     if (r.granted) browse(''); else showAccess();
   }
   function showAccess() {
@@ -4210,6 +4217,52 @@
     $('artShapeChips').append(b);
   }
   setArtShape(prefs.artShape);
+  // 앨범아트 숨기기: 남이 화면을 볼 때 표지가 드러나지 않게 흐리게 가린다. 모양은 theme.css의 html.hideArt.
+  function setArtHidden(on) {
+    prefs.hideArt = !!on;
+    savePrefs();
+    document.documentElement.classList.toggle('hideArt', prefs.hideArt);
+    $('artHideToggle').classList.toggle('on', prefs.hideArt);
+  }
+  $('artHideToggle').onclick = () => setArtHidden(!prefs.hideArt);
+  setArtHidden(prefs.hideArt);
+  // 앨범아트가 없을 때 보여 줄 그림: 음표(기본) 또는 고른 이미지. 고른 이미지는 512px로 줄여 저장한다.
+  function renderNoArtChips() {
+    const box = $('noArtChips');
+    box.textContent = '';
+    const add = (label, on, tap) => { const b = el('button', 'chip' + (on ? ' on' : ''), label); b.onclick = tap; box.append(b); return b; };
+    add('음표', !noArtImage, () => setNoArtImage(null));
+    if (noArtImage) {
+      const b = add('', true, () => $('noArtFile').click());
+      b.classList.add('noArtPick');
+      const img = el('img'); img.alt = ''; img.src = noArtImage;
+      b.append(img, document.createTextNode('다른 이미지'));
+    } else add('이미지 선택', false, () => $('noArtFile').click());
+  }
+  function setNoArtImage(url) {
+    if (url) save('noArtImage', url); else localStorage.removeItem('noArtImage');
+    noArtImage = url;
+    renderNoArtChips();
+    // 지금 보이는 화면에 바로 반영: 재생 화면은 다시 그리고, 목록 그림은 다시 불러온다.
+    currentArt = undefined; setArt(realArt);
+    thumbCache.clear();
+    if (!$('folders').hidden && browsing) renderBrowser();
+  }
+  $('noArtFile').onchange = async () => {
+    const file = $('noArtFile').files[0];
+    $('noArtFile').value = '';
+    if (!file) return;
+    const src = URL.createObjectURL(file);
+    const img = await loadImage(src);
+    URL.revokeObjectURL(src);
+    if (!img) { toast('이 이미지는 열 수 없습니다.'); return; }
+    const n = 512, c = document.createElement('canvas');
+    c.width = c.height = n;
+    const k = Math.max(n / img.naturalWidth, n / img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+    c.getContext('2d').drawImage(img, (n - w) / 2, (n - h) / 2, w, h); // 가운데를 정사각형으로 자른다.
+    try { setNoArtImage(c.toDataURL('image/jpeg', .86)); } catch { toast('이미지를 저장할 공간이 부족합니다.'); }
+  };
+  renderNoArtChips();
   function setTheme(wanted) {
     const key = THEMES[wanted] ? wanted : 'black', theme = THEMES[key];
     prefs.theme = key;
@@ -4643,6 +4696,69 @@
     if (p.index === index) B.seekTo(p.position); else B.skipTo(p.index, p.position);
   }, r => { $('folderTime').textContent = `${fmt(r * folderTotal())} / ${fmt(folderTotal())}`; });
 
+  // ---- 앨범아트 숨기기(기본): 트랙 소리의 비트마다 음표 원 둘레에 잔물결 ----
+  // 네이티브가 트랙 구간(30초씩)을 미리 풀어 비트 시각(ms)을 주면, 재생 위치가 그 시각을 지날 때 물결을 띄운다.
+  // 재생 위치를 기준으로 하므로 배속·이동·블루투스 지연과 상관없이 맞는다. 비트를 못 구하면(압축 파일, iOS 등) 일정한 박자로 대신한다.
+  const BEAT_WIN = 30000;
+  const beat = { uri: null, from: 0, to: 0, times: [], power: [], loading: false, failed: false, raf: 0, pos: 0, at: 0, last: -1, req: 0 };
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const beatOn = () => prefs.hideArt && prefs.artShape !== 'lp' && playing && !$('player').hidden && !document.hidden && !!track() && !reduceMotion.matches;
+  function beatLoad(from, len) {
+    const uri = beat.uri, req = ++beat.req;
+    const done = r => {
+      if (req !== beat.req) return;
+      beat.loading = false;
+      const keep = beat.from <= from && from <= beat.to; // 이어지는 구간이면 붙이고, 아니면(이동) 새로 받는다.
+      const cut = beat.pos - 2000;
+      const old = keep ? beat.times.map((t, i) => [t, beat.power[i]]).filter(([t]) => t >= cut && t < r.from) : [];
+      const add = r.times.map((t, i) => [t, r.power[i]]);
+      beat.times = old.concat(add).map(x => x[0]); beat.power = old.concat(add).map(x => x[1]);
+      beat.from = keep ? Math.max(beat.from, cut) : r.from; beat.to = Math.max(r.to, from + 1000);
+    };
+    beat.loading = true;
+    if (beat.failed || !B.scanBeats) { done(beatGrid(from, from + len)); return; }
+    B.scanBeats(uri, Math.round(from), Math.round(from + len)).then(done, () => { if (req === beat.req) { beat.failed = true; done(beatGrid(from, from + len)); } });
+  }
+  // 비트를 못 구할 때: 100BPM 둠-칫
+  function beatGrid(from, to) {
+    const times = [], power = [];
+    for (let t = Math.ceil(from / 600) * 600; t <= to; t += 600) { times.push(t); power.push((t / 600) % 2 ? .45 : .85); }
+    return { from, to, times, power };
+  }
+  function beatRipple(p) {
+    const box = $('art').parentElement;
+    if (box.querySelectorAll('.ripple').length > 5) return;
+    const r = el('span', 'ripple');
+    r.style.setProperty('--o', (.3 + .4 * p).toFixed(2));
+    r.style.setProperty('--s', (1.7 + 1.1 * p).toFixed(2));
+    r.style.setProperty('--d', `${(.9 + .5 * p).toFixed(2)}s`);
+    r.addEventListener('animationend', () => r.remove());
+    box.appendChild(r);
+  }
+  function beatTick(now) {
+    beat.raf = 0;
+    if (!beatOn()) { beat.last = -1; return; }
+    const t = track();
+    if (t.uri !== beat.uri) { beat.uri = t.uri; beat.failed = false; beat.times = []; beat.power = []; beat.from = beat.to = 0; beat.last = -1; beat.req++; beat.loading = false; }
+    const pos = beat.pos + (now - beat.at) * speed;
+    if (beat.last >= 0 && (pos < beat.last - 80 || pos > beat.last + 1500)) beat.last = -1; // 이동했으면 지난 비트를 한꺼번에 터뜨리지 않는다.
+    if (beat.last >= 0) {
+      let p = -1;
+      for (let i = 0; i < beat.times.length; i++) if (beat.times[i] > beat.last && beat.times[i] <= pos) p = Math.max(p, beat.power[i]);
+      if (p >= 0) beatRipple(p);
+    }
+    beat.last = pos;
+    if (!beat.loading && (pos < beat.from || pos > beat.to - 8000)) {
+      const ahead = pos >= beat.from && pos <= beat.to;
+      beatLoad(ahead ? beat.to : Math.max(0, pos - 200), ahead ? BEAT_WIN : 12000); // 처음·이동 직후는 짧게 받아 빨리 시작한다.
+    }
+    beat.raf = requestAnimationFrame(beatTick);
+  }
+  function beatSync() {
+    beat.pos = position; beat.at = performance.now();
+    if (!beat.raf && beatOn()) beat.raf = requestAnimationFrame(beatTick);
+  }
+
   B.onError(() => toast('이 파일은 재생할 수 없습니다.'));
   B.onState(s => {
     // 목록을 바꾸는 순간 이전 목록의 상태가 늦게 도착해도 새 폴더에 섞이지 않게 한다.
@@ -4670,6 +4786,7 @@
       shelfMarkPlaying();
     }
     renderProgress();
+    beatSync();
   });
 
   // 안드로이드 뒤로가기 버튼: 입력창 > 리스트 > 플레이어 > 폴더 순으로 닫고, 마지막엔 앱을 내린다.
@@ -4738,9 +4855,9 @@
     }
     if (libTab === 'folder') await browse(''); else setTab(libTab);
   }
-  async function connectFolder() { if (await B.requestAccess()) { $('access').hidden = true; start(); } }
+  async function connectFolder() { if (await B.requestAccess()) { library = null; $('access').hidden = true; start(); } }
   $('btnAccess').onclick = connectFolder;
-  $('btnConnect').onclick = async () => { await B.requestAccess(); browse(''); };
+  $('btnConnect').onclick = async () => { await B.requestAccess(); library = null; browse(''); };
   B.hasAccess().then(({ granted, store, version, restored }) => {
     storeMode = !!store;
     if (B.web) $('btnConnect').textContent = '가져오기';

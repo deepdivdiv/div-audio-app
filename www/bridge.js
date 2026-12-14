@@ -27,6 +27,8 @@
         readTags: uri => native.readTags({ uri }),
         writeTags: (uri, fields, art, removeArt) => native.writeTags({ uri, fields, art, removeArt: !!removeArt }),
         grantWrite: uri => native.grantWrite({ uri }),
+        // 앨범아트 숨기기의 음표 물결: 트랙 구간(ms)의 비트 시각. iOS는 없으면 화면이 일정한 박자로 대신한다.
+        scanBeats: (uri, from, to) => native.scanBeats({ uri, from, to }),
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),
@@ -203,6 +205,8 @@
       delete r.f[folder];
       localStorage.setItem('__mockResume', JSON.stringify(r));
     },
+    // 브라우저 미리보기: 120BPM 둠-칫 박자(센 박 + 약한 뒷박)
+    scanBeats: async (uri, from, to) => { const times = [], power = []; for (let t = Math.ceil(from / 250) * 250; t <= to; t += 250) { const k = (t / 250) % 4; if (k === 1) continue; times.push(t); power.push(k === 0 ? 1 : k === 2 ? .55 : .4); } return { from, to, times, power }; },
     exportResume: async () => { const r = R(); return { p: r.p, d: Object.keys(r.d || {}), f: r.f, last: r.last }; },
     importResume: async data => {
       const r = R(); r.d = r.d || {}; let added = 0;
