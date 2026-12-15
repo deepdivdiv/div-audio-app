@@ -25,6 +25,9 @@ public class MainActivity extends BridgeActivity {
         }
         registerPlugin(MusicPlayerPlugin.class);
         super.onCreate(savedInstanceState);
+        if (BuildConfig.WEB_DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true);
+        }
         displayId = currentDisplayId();
     }
 

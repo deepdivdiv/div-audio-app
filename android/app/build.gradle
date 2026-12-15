@@ -17,9 +17,11 @@ android {
         applicationId "com.snet.musicapk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 19
-        versionName "2.5.2"
+        versionCode 20
+        versionName "2.5.3"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // -PwebDebug를 주면 release 빌드에서도 WebView 검사(CDP)를 켠다. 테스트 앱(personal)에만 적용된다.
+        buildConfigField "boolean", "WEB_DEBUG", "false"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -36,6 +38,7 @@ android {
             dimension "distribution"
             // -PstoreMode를 주면 테스트 앱이 스토어판처럼 동작한다(폴더 연결, 연결한 폴더만 라이브러리에). 폰 테스트용.
             buildConfigField "boolean", "STORE", project.hasProperty('storeMode') ? "true" : "false"
+            buildConfigField "boolean", "WEB_DEBUG", project.hasProperty('webDebug') ? "true" : "false"
         }
         // Google Play 버전. 패키지 ID는 첫 업로드 뒤에는 바꿀 수 없다.
         store {
@@ -84,8 +87,19 @@ android {
             if (keystoreFile.exists()) {
                 signingConfig signingConfigs.release
             }
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // R8: 안 쓰는 코드 제거, 최적화, 난독화. Play는 DEX가 10MB를 넘는 앱에 이것을 요구한다(2027-02-15부터).
+            // proguard-android.txt에는 최적화를 끄는 설정이 있어서 optimize 판을 쓴다. -PnoR8은 비교용으로 R8을 끈다.
+            minifyEnabled !project.hasProperty('noR8')
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+// 테스트 앱(personal)은 release로 빌드해도 테스트용 키로 서명한다. 디버그 빌드와 서로 덮어 설치할 수 있다.
+androidComponents {
+    onVariants(selector().withFlavor("distribution", "personal").withBuildType("release")) { variant ->
+        if (rootProject.file('../keystore/debug.keystore').exists()) {
+            variant.signingConfig.setConfig(android.signingConfigs.personal)
         }
     }
 }

@@ -245,15 +245,28 @@
     return e;
   }
   // 화면에 보이는 항목만 작은 앨범아트를 불러온다.
-  const thumbCache = new Map();
+  // 같은 앨범의 트랙은 그림 글자열(data URL)이 똑같으므로 하나만 두고 함께 쓴다. 긴 목록에서 같은 그림이 트랙 수만큼 쌓이지 않는다.
+  // 서로 다른 그림이 THUMB_LIMIT(글자 수)보다 많아지면 비운다. 네이티브가 파일로 저장해 두므로 다시 읽어도 빠르다.
+  const thumbCache = new Map(), thumbPool = new Map(), THUMB_LIMIT = 16e6;
+  let thumbChars = 0;
+  function clearThumbs() { thumbCache.clear(); thumbPool.clear(); thumbChars = 0; }
+  function keepThumb(key, url) {
+    if (url && !thumbPool.has(url)) {
+      if (thumbChars + url.length > THUMB_LIMIT) clearThumbs();
+      thumbPool.set(url, url);
+      thumbChars += url.length;
+    }
+    const kept = url ? thumbPool.get(url) : url;
+    thumbCache.set(key, kept);
+    return kept;
+  }
   const thumbWatcher = new IntersectionObserver(entries => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       thumbWatcher.unobserve(e.target);
       const { uri, size } = e.target.dataset;
       B.getThumb(uri, size ? Number(size) : undefined).catch(() => null).then(url => {
-        thumbCache.set(uri + '|' + size, url);
-        showThumb(e.target, url);
+        showThumb(e.target, keepThumb(uri + '|' + size, url));
       });
     }
   }, { rootMargin: '200px' });
@@ -3127,17 +3140,24 @@
   });
 
   // 구성(위에서 아래로): 북마크 메모(크게) → '파일명 | 00:00'(밝게) → 아티스트(흐리게). 묶음 전체를 세로 가운데에 둔다.
-  async function drawExcerpt(canvas, m, artUrl, st, artist) {
-    const F = st.family, k = st.scale, wt = st.weight, SANS = EXCERPT_FONTS.pretendard;
-    const ctx = canvas.getContext('2d'), S = canvas.width, P = 96, W = S - P * 2;
+  // 배경: 그림을 가운데 맞춰 꽉 채우고 글자가 읽히게 어둡게 덮는다.
+  function excerptBack(ctx, S, img, w, h) {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, S, S);
-    const img = artUrl ? await loadImage(artUrl) : null;
-    if (img) {
-      const scale = Math.max(S / img.width, S / img.height);
-      ctx.drawImage(img, (S - img.width * scale) / 2, (S - img.height * scale) / 2, img.width * scale, img.height * scale);
-      ctx.fillStyle = 'rgba(0,0,0,.62)';
-      ctx.fillRect(0, 0, S, S);
+    if (!img) return;
+    const scale = Math.max(S / w, S / h);
+    ctx.drawImage(img, (S - w * scale) / 2, (S - h * scale) / 2, w * scale, h * scale);
+    ctx.fillStyle = 'rgba(0,0,0,.62)';
+    ctx.fillRect(0, 0, S, S);
+  }
+  // textOnly: 움짤 배경일 때 프레임마다 얹을 글자만 투명한 바탕에 그린다.
+  async function drawExcerpt(canvas, m, artUrl, st, artist, textOnly) {
+    const F = st.family, k = st.scale, wt = st.weight, SANS = EXCERPT_FONTS.pretendard;
+    const ctx = canvas.getContext('2d'), S = canvas.width, P = 96, W = S - P * 2;
+    if (textOnly) ctx.clearRect(0, 0, S, S);
+    else {
+      const img = artUrl ? await loadImage(artUrl) : null;
+      excerptBack(ctx, S, img, img && img.width, img && img.height);
     }
     const x = st.align === 'center' ? S / 2 : st.align === 'right' ? S - P : P;
     ctx.textAlign = st.align;
@@ -3191,6 +3211,28 @@
   }
   // 배경은 앨범아트가 기본이고, 고른 이미지는 이번 내보내기에만 쓴다.
   let excerptMark = null, excerptArt = null, excerptImage = null, excerptArtist = '';
+  // 움짤을 고르면 미리보기가 움직이고 GIF로 내보낸다. excerptText는 프레임마다 얹는 글자 그림이다.
+  let excerptAnim = null, excerptRun = 0, excerptMaking = false;
+  const excerptText = document.createElement('canvas');
+  excerptText.width = excerptText.height = 1080;
+  async function paintExcerptFrame(ctx, S, anim, i) {
+    let img = anim.frame(i);
+    if (img.then) img = await img;
+    excerptBack(ctx, S, img, anim.width, anim.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(excerptText, 0, 0, S, S);
+    if (img.close) img.close();
+  }
+  async function playExcerpt() {
+    const run = ++excerptRun, anim = excerptAnim, canvas = $('excerptCanvas');
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; run === excerptRun; i = (i + 1) % anim.count) {
+      if ($('excerptMenu').hidden) { setExcerptImage(null); return; } // 창을 닫으면 움짤을 놓는다
+      const start = performance.now();
+      try { await paintExcerptFrame(canvas.getContext('2d'), canvas.width, anim, i); } catch (e) { return; }
+      await wait(Math.max(10, anim.delays[i] - (performance.now() - start)));
+    }
+  }
   // < 값 > 로 넘기는 단계 조절. 끝에 닿으면 그쪽 버튼을 끈다.
   function stepper(box, label, i, n, onStep) {
     const [down, val, up] = box.children;
@@ -3210,7 +3252,11 @@
   }
   async function redrawExcerpt() {
     await Promise.all([loadPretendard(), loadRidi()]);
-    await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, excerptStyle(), excerptArtist);
+    if (excerptAnim) {
+      await drawExcerpt(excerptText, excerptMark, null, excerptStyle(), excerptArtist, true);
+      if (excerptAnim) playExcerpt();
+    } else await drawExcerpt($('excerptCanvas'), excerptMark, excerptImage || excerptArt, excerptStyle(), excerptArtist);
+    excerptButtons();
     // 글꼴 고르기. 시스템 글꼴은 폰 글꼴을 불러왔을 때만 고를 수 있다.
     const pick = $('excerptFont');
     pick.textContent = '';
@@ -3235,9 +3281,16 @@
     mine.onclick = () => $('excerptFile').click();
     bgs.append(art, mine);
   }
-  function setExcerptImage(url) {
+  function setExcerptImage(url, anim) {
     if (excerptImage) URL.revokeObjectURL(excerptImage);
+    if (excerptAnim && excerptAnim.close) excerptAnim.close();
     excerptImage = url;
+    excerptAnim = anim || null;
+    excerptRun++;
+  }
+  function excerptButtons(progress) {
+    $('excerptSave').textContent = progress !== undefined ? `움짤 만드는 중 ${Math.round(progress * 100)}%` : excerptAnim ? '움짤로 저장하기' : '저장하기';
+    $('excerptShare').textContent = excerptAnim ? '움짤로 공유하기' : '공유하기';
   }
   $('excerptFile').onchange = async () => {
     const file = $('excerptFile').files[0];
@@ -3245,7 +3298,7 @@
     if (!file) return;
     const url = URL.createObjectURL(file);
     if (!await loadImage(url)) { URL.revokeObjectURL(url); toast('이 이미지는 열 수 없습니다.'); return; }
-    setExcerptImage(url);
+    setExcerptImage(url, await Gif.open(file).catch(() => null));
     redrawExcerpt();
   };
   async function openExcerpt(m) {
@@ -3263,16 +3316,43 @@
     await redrawExcerpt();
     $('excerptMenu').hidden = false;
   }
-  const excerptData = () => $('excerptCanvas').toDataURL('image/jpeg', 0.92).split(',')[1];
-  const excerptName = () => `북마크_${excerptMark.title}_${fmt(excerptMark.position).replace(/:/g, '-')}.jpg`;
-  $('excerptSave').onclick = async () => {
+  /** 내보낼 파일 { name, mime, data }. 움짤을 만드는 중에 창을 닫으면 null. */
+  async function excerptFileOut() {
+    const anim = excerptAnim, base = `북마크_${excerptMark.title}_${fmt(excerptMark.position).replace(/:/g, '-')}`;
+    if (!anim) return { name: base + '.jpg', mime: 'image/jpeg', data: $('excerptCanvas').toDataURL('image/jpeg', 0.92).split(',')[1] };
+    excerptRun++; // 만드는 동안 미리보기를 멈춘다
+    const frames = Gif.plan(anim.delays), size = Gif.sideFor(frames.length);
+    const blob = await Gif.encode({
+      size, frames,
+      paint: (ctx, i) => paintExcerptFrame(ctx, size, anim, i),
+      onStep: p => { if ($('excerptMenu').hidden || anim !== excerptAnim) return false; excerptButtons(p); },
+    });
+    if (!blob) return null;
+    const url = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(blob); });
+    return { name: base + '.gif', mime: 'image/gif', data: url.split(',')[1] };
+  }
+  // 움짤은 만드는 데 몇 초 걸린다. 그동안 설정을 바꾸거나 두 번 누르지 못하게 막고, 닫기는 된다.
+  async function exportExcerpt(send, failText) {
+    if (excerptMaking) return;
+    excerptMaking = true;
+    const controls = [...$('excerptMenu').querySelectorAll('button, select')].filter(b => b.id !== 'excerptClose' && !b.disabled);
+    if (excerptAnim) for (const b of controls) b.disabled = true;
     try {
-      await B.saveImage(excerptName(), excerptData());
-      $('excerptMenu').hidden = true;
-      toast(isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.');
-    } catch (e) { toast(e.message || '이미지를 저장하지 못했습니다.'); }
-  };
-  $('excerptShare').onclick = () => { B.shareFile(excerptName(), 'image/jpeg', { data: excerptData() }).catch(() => toast('공유하지 못했습니다.')); };
+      const out = await excerptFileOut();
+      if (out) await send(out);
+    } catch (e) { toast(e.message || failText); }
+    excerptMaking = false;
+    for (const b of controls) b.disabled = false;
+    excerptButtons();
+    if ($('excerptMenu').hidden) setExcerptImage(null);
+    else if (excerptAnim) playExcerpt();
+  }
+  $('excerptSave').onclick = () => exportExcerpt(async out => {
+    await B.saveImage(out.name, out.data);
+    $('excerptMenu').hidden = true;
+    toast(isIOS ? '사진 앱에 저장했습니다.' : '갤러리의 DAA 앨범에 저장했습니다.');
+  }, '이미지를 저장하지 못했습니다.');
+  $('excerptShare').onclick = () => exportExcerpt(out => B.shareFile(out.name, out.mime, { data: out.data }), '공유하지 못했습니다.');
 
   // ---- 북마크 여러 개를 이미지로 (트랙 가이드처럼) ----
   // 순서: 제목(직접 입력) → 부(1부·2부… 폴더 이름) → 트랙 → '00:00  북마크 내용'. 파일 경로는 넣지 않는다.
@@ -4245,7 +4325,7 @@
     renderNoArtChips();
     // 지금 보이는 화면에 바로 반영: 재생 화면은 다시 그리고, 목록 그림은 다시 불러온다.
     currentArt = undefined; setArt(realArt);
-    thumbCache.clear();
+    clearThumbs();
     if (!$('folders').hidden && browsing) renderBrowser();
   }
   $('noArtFile').onchange = async () => {
@@ -4602,7 +4682,7 @@
   function forgetCaches() {
     library = null;
     tagCache.clear();
-    thumbCache.clear();
+    clearThumbs();
   }
   pullToRefresh($('folders'), t => t.closest('#browseList, #libList, #histWrap'), async () => {
     forgetCaches();

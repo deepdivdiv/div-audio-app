@@ -393,7 +393,10 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
                 return
             }
             PHPhotoLibrary.shared().performChanges({
-                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil)
+                let options = PHAssetResourceCreationOptions()
+                // 움짤은 GIF라고 알려 주어야 사진 앱에서도 움직인다.
+                if call.getString("name", "").lowercased().hasSuffix(".gif") { options.uniformTypeIdentifier = "com.compuserve.gif" }
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: options)
             }) { ok, _ in
                 if ok { call.resolve() } else { call.reject("이미지를 저장하지 못했습니다.") }
             }

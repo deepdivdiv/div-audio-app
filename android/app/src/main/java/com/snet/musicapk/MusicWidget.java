@@ -214,6 +214,9 @@ public final class MusicWidget {
         int[] small = ids(m, c, Small.class), square = ids(m, c, Square.class);
         int[] wide = ids(m, c, Wide.class), large = ids(m, c, Large.class);
         if (small.length + square.length + wide.length + large.length == 0) {
+            // 홈 화면에 위젯이 없으면 위젯용 그림을 들고 있지 않는다. 다시 놓으면 loadArt가 새로 읽는다.
+            artUri = null;
+            artFull = artBlur = artRound = null;
             return;
         }
         State s = read(c);

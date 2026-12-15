@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 테스트용(personal) 앱은 폰에서 바로 알아보도록 이름을 다르게 한다. -->
+<resources>
+    <string name="app_name">DAA TEST</string>
+    <string name="title_activity_main">DAA TEST</string>
+</resources>

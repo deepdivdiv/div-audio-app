@@ -866,7 +866,7 @@
       alert('클립보드에 복사했습니다.');
     },
     shareFile: async (name, mime, payload) => shareOrSave(name, payload.data ? fromBase64(payload.data, mime) : new Blob([payload.text || ''], { type: mime })),
-    saveImage: async (name, data) => shareOrSave(name, fromBase64(data, 'image/jpeg')),
+    saveImage: async (name, data) => shareOrSave(name, fromBase64(data, /\.gif$/i.test(name) ? 'image/gif' : 'image/jpeg')),
     pickText: async () => {
       const [f] = await pickFiles('.txt,.json,text/plain,application/json', false);
       return f ? { name: f.name, text: await f.text() } : { cancelled: true };
