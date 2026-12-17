@@ -7,5 +7,8 @@
     <string name="widget_small_desc">재생/일시정지</string>
     <string name="widget_square_desc">앨범아트와 재생/일시정지</string>
     <string name="widget_wide_desc">트랙 제목과 이전·재생·다음</string>
+    <string name="widget_lp_desc">재생하면 돌아가는 레코드. 가운데를 누르면 재생/일시정지</string>
+    <string name="widget_glow_desc">앨범아트가 담긴 유리구슬. 재생하면 눈이 내립니다. 가운데를 누르면 재생/일시정지</string>
+    <string name="widget_dial_desc">트랙과 폴더 진행률을 보여 주는 다이얼. 가운데를 누르면 재생/일시정지</string>
     <string name="widget_large_desc">폴더 진행률, 건너뛰기, 북마크 추가</string>
 </resources>

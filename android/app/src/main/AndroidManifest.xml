@@ -79,6 +79,39 @@
                 android:resource="@xml/widget_large_info" />
         </receiver>
         <receiver
+            android:name=".MusicWidget$Lp"
+            android:label="DAA LP"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lp_info" />
+        </receiver>
+        <receiver
+            android:name=".MusicWidget$Glow"
+            android:label="DAA 스노우볼"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_glow_info" />
+        </receiver>
+        <receiver
+            android:name=".MusicWidget$Dial"
+            android:label="DAA 다이얼"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_dial_info" />
+        </receiver>
+        <receiver
             android:name=".MusicWidget$Actions"
             android:exported="false" />
 

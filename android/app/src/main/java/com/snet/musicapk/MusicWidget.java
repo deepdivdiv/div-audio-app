@@ -22,6 +22,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.ArrayMap;
 import android.util.SizeF;
 import android.view.View;
@@ -59,7 +60,15 @@ public final class MusicWidget {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService artWorker = Executors.newSingleThreadExecutor();
     private static String artUri;
-    private static Bitmap artFull, artBlur, artRound;
+    private static Bitmap artFull, artBlur, artRound, artGlobe;
+    /** 스노우볼 위젯 둘레를 도는 빛의 색 두 가지(표지에서 뽑는다) */
+    private static int[] artGlow;
+
+    /** LP 위젯의 판이 한 바퀴 도는 시간. 재생 화면(theme.css discSpin), anim/wg_spin.xml과 같다. */
+    private static final long SPIN_MS = 9000;
+    /** 판을 돌리기 시작한 때(멈춰 있으면 0)와 그때의 각도. 멈추면 그 각도에서 서고 다시 재생하면 이어서 돈다. */
+    private static long spinStart;
+    private static float spinAngle;
 
     private MusicWidget() {}
 
@@ -79,6 +88,36 @@ public final class MusicWidget {
     public static class Wide extends Provider {}
 
     public static class Large extends Provider {}
+
+    /** 디자인 테마 위젯: 재생 화면의 LP와 같은 판. 재생 중에는 돈다. */
+    public static class Lp extends Provider {}
+
+    /** 스노우볼: 유리구슬 속의 앨범아트. 재생하면 눈이 내리고 둘레로 앨범아트 색의 빛이 돈다. */
+    public static class Glow extends Provider {}
+
+    /** 디자인 테마 위젯: 다이얼만 */
+    public static class Dial extends Provider {}
+
+    /** 앱 설정에서 고른 위젯을 홈 화면에 놓는다. 홈 앱이 지원하지 않으면 false. */
+    static boolean pin(Context c, String kind) {
+        Class<?> type;
+        switch (kind) {
+            case "small": type = Small.class; break;
+            case "square": type = Square.class; break;
+            case "wide": type = Wide.class; break;
+            case "large": type = Large.class; break;
+            case "lp": type = Lp.class; break;
+            case "glow": type = Glow.class; break;
+            case "dial": type = Dial.class; break;
+            default: return false;
+        }
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        try {
+            return m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(c, type), null, null);
+        } catch (IllegalStateException e) {
+            return false; // 앱 화면이 앞에 있지 않으면 시스템이 거절한다.
+        }
+    }
 
     /** 위젯 버튼. 같은 프로세스의 재생 서비스를 직접 조작한다. */
     public static class Actions extends BroadcastReceiver {
@@ -213,17 +252,26 @@ public final class MusicWidget {
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int[] small = ids(m, c, Small.class), square = ids(m, c, Square.class);
         int[] wide = ids(m, c, Wide.class), large = ids(m, c, Large.class);
-        if (small.length + square.length + wide.length + large.length == 0) {
+        int[] lp = ids(m, c, Lp.class), dial = ids(m, c, Dial.class), ring = ids(m, c, Glow.class);
+        if (small.length + square.length + wide.length + large.length + lp.length + dial.length + ring.length == 0) {
             // 홈 화면에 위젯이 없으면 위젯용 그림을 들고 있지 않는다. 다시 놓으면 loadArt가 새로 읽는다.
             artUri = null;
-            artFull = artBlur = artRound = null;
+            artFull = artBlur = artRound = artGlobe = null;
+            artGlow = null;
             return;
         }
         State s = read(c);
+        if (ring.length > 0 && artFull != null && artGlobe == null) artUri = null; // 스노우볼을 방금 놓았다
         loadArt(c, s.uri);
         SharedPreferences sp = prefs(c);
         Palette pal = palette(sp.getString("theme", "black"));
         int back = sp.getInt("back", 10), fwd = sp.getInt("fwd", 10);
+        if (lp.length > 0) m.updateAppWidget(lp, lp(c, s, pal));
+        if (ring.length > 0) m.updateAppWidget(ring, globe(c, s));
+        if (dial.length > 0) m.updateAppWidget(dial, round(c, s, dial(c, s, pal)));
+        if (small.length + square.length + wide.length + large.length == 0) {
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 31) {
             // 위젯 크기에 맞춰 레이아웃을 고른다. 어느 위젯이든 늘리거나 줄이면 알맞은 모양으로 바뀐다.
             Map<SizeF, RemoteViews> sizes = new ArrayMap<>();
@@ -245,11 +293,69 @@ public final class MusicWidget {
         if (large.length > 0) m.updateAppWidget(large, build(c, R.layout.widget_large, s, pal, back, fwd));
     }
 
+    /** LP 위젯: 받침 판, 도는 판, 제자리 광택을 겹친다. 재생 중인 레이아웃에서는 layoutAnimation이 판을 계속 돌린다(홈 앱이 스스로 움직인다). */
+    private static RemoteViews lp(Context c, State s, Palette pal) {
+        long now = SystemClock.elapsedRealtime();
+        if (s.playing && spinStart == 0) {
+            spinStart = now;
+        } else if (!s.playing && spinStart != 0) {
+            spinAngle = (spinAngle + (now - spinStart) % SPIN_MS * 360f / SPIN_MS) % 360;
+            spinStart = 0;
+        }
+        boolean hide = PlaybackService.artHidden(c);
+        Bitmap art = hide ? null : artFull;
+        RemoteViews v = new RemoteViews(c.getPackageName(), s.playing ? R.layout.widget_lp_play : R.layout.widget_lp);
+        v.setImageViewResource(R.id.wg_base, pal.dark ? R.drawable.wg_lp_base_dark : R.drawable.wg_lp_base_light);
+        v.setViewVisibility(R.id.wg_vinyl, art == null ? View.VISIBLE : View.GONE);
+        v.setImageViewResource(R.id.wg_vinyl, hide ? R.drawable.wg_lp_vinyl_hide : R.drawable.wg_lp_vinyl);
+        v.setImageViewBitmap(R.id.wg_art, WidgetArt.spin(c, art, spinAngle));
+        v.setImageViewResource(R.id.wg_top, hide
+            ? pal.dark ? R.drawable.wg_lp_hide_dark : R.drawable.wg_lp_hide_light
+            : pal.dark ? R.drawable.wg_lp_top_dark : R.drawable.wg_lp_top_light);
+        v.setOnClickPendingIntent(R.id.wg_play, s.live ? action(c, "toggle") : open(c, true));
+        v.setOnClickPendingIntent(R.id.wg_root, open(c, false));
+        return v;
+    }
+
+    /** 스노우볼 위젯: 그림자, 굴절된 앨범아트, 눈, 유리(쌓인 눈과 광택)를 겹친다. 눈과 빛은 재생 중인 레이아웃에만 있고 홈 앱이 스스로 움직인다.
+        앨범아트를 숨기면 흐린 앨범아트가 담기고, 앨범아트가 없으면 겨울밤 그림이 담긴다. */
+    private static RemoteViews globe(Context c, State s) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), s.playing ? R.layout.widget_globe_play : R.layout.widget_globe);
+        if (artGlobe != null) v.setImageViewBitmap(R.id.wg_art, artGlobe);
+        else v.setImageViewResource(R.id.wg_art, R.drawable.wg_globe_scene);
+        if (s.playing && Build.VERSION.SDK_INT >= 31) {
+            int[] glow = artGlow != null ? artGlow : WidgetArt.PLAIN_GLOW;
+            v.setColorStateList(R.id.wg_ring1, "setIndeterminateTintList", ColorStateList.valueOf(glow[0]));
+            v.setColorStateList(R.id.wg_ring2, "setIndeterminateTintList", ColorStateList.valueOf(glow[1]));
+        }
+        v.setOnClickPendingIntent(R.id.wg_play, s.live ? action(c, "toggle") : open(c, true));
+        v.setOnClickPendingIntent(R.id.wg_root, open(c, false));
+        return v;
+    }
+
+    /** 둥근 그림 하나로 된 위젯(다이얼). 가운데는 재생/정지, 나머지는 앱 열기. */
+    private static RemoteViews round(Context c, State s, Bitmap art) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_round);
+        v.setImageViewBitmap(R.id.wg_art, art);
+        v.setOnClickPendingIntent(R.id.wg_play, s.live ? action(c, "toggle") : open(c, true));
+        v.setOnClickPendingIntent(R.id.wg_root, open(c, false));
+        return v;
+    }
+
+    private static Bitmap dial(Context c, State s, Palette pal) {
+        float track = s.duration > 0 ? (float) s.position / s.duration : 0, folder = s.folderTotal > 0 ? (float) s.folderPos / s.folderTotal : 0;
+        return WidgetArt.dial(c, pal.bg, pal.ink, pal.solid, pal.dark, track, folder, fmt(s.position), fmt(s.duration), s.playing);
+    }
+
     /** 재생 중에 진행률을 고친다. 진행률을 보여주는 위젯이 있을 때만 그린다. */
     static void updateProgress(Context context) {
         Context c = context.getApplicationContext();
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         if (livePlayer() == null) {
+            return;
+        }
+        if (ids(m, c, Dial.class).length > 0) {
+            update(c);
             return;
         }
         for (Class<?> type : new Class<?>[] {Small.class, Square.class, Wide.class, Large.class}) {
@@ -504,6 +610,12 @@ public final class MusicWidget {
 
     // ---- 앨범아트 ----
 
+    /** 앨범아트 숨기기를 켜고 끄면 같은 트랙이라도 그림을 다시 만든다. */
+    static void reloadArt(Context c) {
+        artUri = null;
+        update(c);
+    }
+
     private static void loadArt(Context c, String uri) {
         if (uri == null ? artUri == null : uri.equals(artUri)) {
             return;
@@ -512,16 +624,26 @@ public final class MusicWidget {
         artFull = null;
         artBlur = null;
         artRound = null;
+        artGlobe = null;
+        artGlow = null;
         if (uri == null) {
             return;
         }
+        boolean hide = PlaybackService.artHidden(c);
+        boolean ball = ids(AppWidgetManager.getInstance(c), c, Glow.class).length > 0;
         artWorker.execute(() -> {
-            Bitmap full = null, blur = null, round = null;
+            Bitmap full = null, blur = null, round = null, globe = null;
+            int[] glow = null;
             try {
                 byte[] bytes = MusicPlayerPlugin.embeddedPicture(c, Uri.parse(uri));
                 if (bytes != null) {
                     full = decode(bytes, ART_SIZE);
                     if (full != null) {
+                        glow = WidgetArt.glow(full);
+                        if (hide) {
+                            full = ArtLoader.blurForWidget(full);
+                        }
+                        if (ball) globe = WidgetArt.globe(full);
                         blur = blur(full);
                         round = rounded(full, ART_SIZE * 6 / 100);
                     }
@@ -529,12 +651,15 @@ public final class MusicWidget {
             } catch (Exception ignored) {
                 // 앨범아트가 없으면 음표와 테마 색으로 그린다.
             }
-            Bitmap f = full, b = blur, r = round;
+            Bitmap f = full, b = blur, r = round, o = globe;
+            int[] g = glow;
             main.post(() -> {
-                if (uri.equals(artUri)) {
+                if (uri.equals(artUri) && hide == PlaybackService.artHidden(c)) {
                     artFull = f;
                     artBlur = b;
                     artRound = r;
+                    artGlobe = o;
+                    artGlow = g;
                     update(c);
                 }
             });
@@ -575,14 +700,18 @@ public final class MusicWidget {
 
     /** 작게 줄인 뒤 상자 흐림을 세 번 걸면 가우스 흐림과 비슷해진다. 위젯이 늘려서 보여주며 더 부드러워진다. */
     private static Bitmap blur(Bitmap src) {
-        Bitmap small = Bitmap.createScaledBitmap(src, BLUR_SIZE, BLUR_SIZE, true);
-        int n = BLUR_SIZE;
+        return blur(src, BLUR_SIZE, 3);
+    }
+
+    /** n칸으로 줄여 반지름 r로 흐린다. r/n이 클수록 많이 흐려진다. */
+    static Bitmap blur(Bitmap src, int n, int r) {
+        Bitmap small = Bitmap.createScaledBitmap(src, n, n, true);
         int[] px = new int[n * n];
         small.getPixels(px, 0, n, 0, 0, n, n);
         int[] tmp = new int[n * n];
         for (int pass = 0; pass < 3; pass++) {
-            boxBlur(px, tmp, n, 3, true);
-            boxBlur(tmp, px, n, 3, false);
+            boxBlur(px, tmp, n, r, true);
+            boxBlur(tmp, px, n, r, false);
         }
         small.setPixels(px, 0, n, 0, 0, n, n);
         return small;

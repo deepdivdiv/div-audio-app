@@ -56,6 +56,8 @@ final class PlayerEngine {
     private var ticker: Timer?
     private var sleepTimer: Timer?
     private var artworkUri: String?
+    /// 앨범아트 숨기기. 앱 화면보다 먼저 쓰일 수 있어 저장해 둔다.
+    private var hideArt = UserDefaults.standard.bool(forKey: "hideArt")
 
     private init() {
         engine.attach(node)
@@ -499,6 +501,14 @@ final class PlayerEngine {
         }
     }
 
+    func setHideArt(_ hide: Bool) {
+        guard hide != hideArt else { return }
+        hideArt = hide
+        UserDefaults.standard.set(hide, forKey: "hideArt")
+        artworkUri = nil // 같은 트랙이어도 그림을 다시 만든다.
+        updateNowPlaying()
+    }
+
     private func updateNowPlaying() {
         guard let uri = currentUri else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -508,10 +518,11 @@ final class PlayerEngine {
         if artworkUri != uri {
             info.removeValue(forKey: MPMediaItemPropertyArtwork)
             artworkUri = uri
+            let hide = hideArt
             DispatchQueue.global(qos: .utility).async {
-                guard let image = Artwork.image(uri, maxSize: 600) else { return }
+                guard let art = Artwork.image(uri, maxSize: 600), let image = hide ? Artwork.blurred(art) : art else { return }
                 DispatchQueue.main.async {
-                    guard self.currentUri == uri else { return }
+                    guard self.currentUri == uri, self.hideArt == hide else { return }
                     var current = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
                     current[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
                     MPNowPlayingInfoCenter.default().nowPlayingInfo = current

@@ -12,7 +12,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
     public let pluginMethods: [CAPPluginMethod] = [
         "hasAccess", "setTheme", "requestAccess", "removeFolder", "getLibrary", "requestAudio", "getSystemFonts",
         "requestNotifications", "listDir", "getArt", "getThumb", "getTags", "saveText", "shareFile", "saveImage",
-        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "exportResume", "importResume", "setSleep", "setRepeat", "setEq", "skipTo",
+        "pickText", "shareText", "setQueue", "play", "pause", "seekTo", "setSpeed", "getResume", "resetResume", "exportResume", "importResume", "setSleep", "setRepeat", "setEq", "setHideArt", "skipTo",
     ].map { CAPPluginMethod(name: $0, returnType: CAPPluginReturnPromise) }
 
     private static let thumbSize = 144
@@ -480,6 +480,12 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let gains = (call.options["gains"] as? [Any] ?? []).map { Float(($0 as? NSNumber)?.doubleValue ?? 0) }
         let enabled = call.getBool("enabled", false)
         onMain { self.player.setEq(enabled: enabled, gains: gains); call.resolve() }
+    }
+
+    /// 앨범아트 숨기기: 잠금화면·제어 센터의 앨범아트도 흐리게 한다.
+    @objc func setHideArt(_ call: CAPPluginCall) {
+        let hide = call.getBool("hide", false)
+        onMain { self.player.setHideArt(hide); call.resolve() }
     }
 
     /// 폴더의 마지막 곡과 곡별 들은 위치를 돌려준다.

@@ -293,12 +293,13 @@
 /* ---- 앨범아트 숨기기(설정, html.hideArt) ----
    기본: 앨범아트를 흐리게 하고 가운데에 음표. 목록·넘겨 보기의 작은 그림도 흐리게.
    LP: 앨범아트 대신 검은 바이닐과 크림색 라벨(소리골 띠가 또렷한 보통 LP). */
-:root.hideArt .thumb img { filter: blur(22px) saturate(.85) brightness(.9); transform: scale(1.18); }
+/* 세부만 뭉개고 형체와 색은 남긴다. 더 세게 흐리거나 옅게 깔면 회색 안개처럼 보인다. */
+:root.hideArt .thumb img { filter: blur(8px) saturate(1.15); transform: scale(1.07); }
 :root.hideArt:not([data-art=lp]) .thumb::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 26%; height: 26%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
-  border-radius: 50%; background: rgba(255,255,255,.09) center / 46% no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 6px 18px rgba(0,0,0,.12);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='rgba(255,255,255,.62)' d='M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z'/%3E%3C/svg%3E");
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  content: ""; position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+  border-radius: 50%; background: rgba(255,255,255,.16) center / 40% no-repeat; box-shadow: inset 0 0 0 1px rgba(255,255,255,.34), inset 0 1px 0 rgba(255,255,255,.4), 0 10px 30px rgba(0,0,0,.18);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.5V5.5l10-2v12'/%3E%3Ccircle cx='6.5' cy='17.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='15.5' r='2.5'/%3E%3C/svg%3E");
+  -webkit-backdrop-filter: blur(14px) saturate(1.5) brightness(.8); backdrop-filter: blur(14px) saturate(1.5) brightness(.8);
 }
 /* 숨기기 + 앨범아트 없음: 뒤의 음표 그림을 지우고 가운데 원 음표만 남긴다. */
 :root.hideArt .thumb > svg { display: none; }
@@ -329,7 +330,7 @@
 }
 /* 재생 중에는 트랙 소리의 비트마다 원 가장자리에서 잔물결이 퍼진다(app.js beatTick). 원과 음표는 제자리. */
 .thumb .ripple {
-  position: absolute; left: 50%; top: 50%; width: 26%; height: 26%; z-index: 1; pointer-events: none; border-radius: 50%;
+  position: absolute; left: 50%; top: 50%; width: 22%; height: 22%; z-index: 1; pointer-events: none; border-radius: 50%;
   border: 1.5px solid rgba(255,255,255,.55); box-shadow: 0 0 10px rgba(255,255,255,.12), inset 0 0 8px rgba(255,255,255,.08);
   transform: translate(-50%, -50%) scale(1); opacity: var(--o, .5); animation: rippleOut var(--d, 1.2s) cubic-bezier(.2,.6,.35,1) forwards;
 }
@@ -344,7 +345,7 @@
 :root.hideArt:not([data-art=lp]) .thumb:has(> img[hidden])::after { background-color: rgba(var(--ink),.06); background-image: none; box-shadow: inset 0 0 0 1px rgba(var(--ink),.14); -webkit-backdrop-filter: none; backdrop-filter: none; }
 :root.hideArt:not([data-art=lp]) .thumb:has(> img[hidden])::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 12%; height: 12%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
-  background: rgba(var(--ink),.5); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  background: rgba(var(--ink),.5); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.5V5.5l10-2v12'/%3E%3Ccircle cx='6.5' cy='17.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='15.5' r='2.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.5V5.5l10-2v12'/%3E%3Ccircle cx='6.5' cy='17.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='15.5' r='2.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .thumb:has(> img[hidden]) .ripple { border-color: rgba(var(--ink),.45); box-shadow: none; }
 
@@ -377,13 +378,14 @@
     content: ""; position: absolute; inset: 0; border-radius: 0; box-shadow: none; pointer-events: none;
     background: url(noise.png) 0 0 / 128px, linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,.56) 60px, transparent 150px);
   }
-  /* 앨범아트 숨기기: 표지 칸이 네모가 아니어도 동그라미·물결이 둥글게, 위쪽 글자가 읽히게 조금 더 어둡게 */
-  :root.hideArt[data-art=dial] #player .thumb img { filter: blur(26px) saturate(.8) brightness(.5); }
-  :root.hideArt[data-art=dial] #player .thumb::after, :root[data-art=dial] #player .thumb .ripple { width: 104px; height: 104px; }
+  /* 앨범아트 숨기기: 표지 칸이 네모가 아니어도 동그라미·물결이 둥글게. 위쪽 글자가 읽히게 하는 막은 보통 때와 같다(::after를 음표가 쓰고 있어 바깥 상자에 그린다). */
+  :root.hideArt[data-art=dial] #player .thumb::after, :root[data-art=dial] #player .thumb .ripple { width: 84px; height: 84px; }
+  :root.hideArt[data-art=dial] #player .artWrap:has(.thumb > img:not([hidden]))::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,.56) 60px, transparent 150px); }
   /* 밝은 표지에서도 자막과 제목이 읽히도록 다이얼 바로 위를 어둡게 덮는다. */
   :root[data-art=dial] #player::after { content: ""; position: absolute; z-index: 0; left: 0; right: 0; bottom: calc(var(--dialD) + 40px); height: 260px; pointer-events: none; background: linear-gradient(transparent, rgba(var(--dialBg),.66) 42%, rgba(var(--dialBg),.8) 75%, transparent); }
-  /* 지나온 북마크의 메모를 자막처럼 띄운다. 막 지났을 때(.fresh) 또렷하고 조금 지나면 옅어진다. */
-  :root[data-art=dial] #dialQuote:not([hidden]) { display: block; flex: none; align-self: center; max-width: 100%; margin-top: auto; padding: 6px 4px; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 14px rgba(0,0,0,.8); opacity: .72; transition: opacity 1.2s; }
+  /* 지나온 북마크의 메모를 자막처럼 띄운다. 5초 보이고(.fresh) 흐려지며 사라진다. */
+  :root[data-art=dial] #dialQuote:not([hidden]) { display: block; flex: none; align-self: center; max-width: 100%; margin-top: auto; padding: 6px 4px; text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.95), 0 0 14px rgba(0,0,0,.8); opacity: 0; transition: opacity .7s; animation: quoteIn .4s; }
+  @keyframes quoteIn { from { opacity: 0; } }
   :root[data-art=dial] #dialQuote.fresh { opacity: 1; }
   #dialQuote b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 17px; font-weight: 500; line-height: 1.4; word-break: keep-all; overflow-wrap: anywhere; }
   #dialQuote span { display: block; margin-top: 2px; font-size: 12px; color: rgba(var(--ink),.85); font-variant-numeric: tabular-nums; }
@@ -421,13 +423,45 @@
   :root.light[data-art=dial][data-theme=blue] #player { --dialBg: 228,239,250; }
   :root.light[data-art=dial] #player::after { background: linear-gradient(transparent, rgba(var(--dialBg),.8) 38%, rgba(var(--dialBg),.92) 72%, transparent); }
   :root.light[data-art=dial]:not(.hideArt) #player .thumb::after { background: url(noise.png) 0 0 / 128px, linear-gradient(rgba(var(--dialBg),.9), rgba(var(--dialBg),.74) 72px, transparent 160px); }
-  :root.light.hideArt[data-art=dial] #player .thumb img { filter: blur(26px) saturate(.8) brightness(1.1); opacity: .45; }
+  :root.light.hideArt[data-art=dial] #player .artWrap:has(.thumb > img:not([hidden]))::after { background: linear-gradient(rgba(var(--dialBg),.9), rgba(var(--dialBg),.74) 72px, transparent 160px); }
   :root.light[data-art=dial] #dialQuote:not([hidden]), :root.light[data-art=dial] #player #trackTitle { text-shadow: 0 0 3px rgba(var(--dialBg),.95), 0 0 12px rgba(var(--dialBg),.9); }
-  :root.light[data-art=dial] #dialQuote:not([hidden]):not(.fresh) { opacity: .8; }
   :root.light[data-art=dial] #dial { background: radial-gradient(circle closest-side, rgba(var(--ink),.1) 66%, rgba(var(--ink),.04) 80%, rgba(var(--ink),.025) 95%, transparent 96%); }
   :root.light #dialKnob { box-shadow: 0 14px 28px rgba(var(--ink),.2), 0 3px 8px rgba(var(--ink),.14); }
   :root.light[data-art=dial] #player .ctl.main {
     color: var(--solid); background: linear-gradient(165deg, #eceef2, #f8f9fb 55%, #fff);
     box-shadow: 0 0 0 3px #dfe2e8, 0 0 0 4.5px var(--dialAcc), 0 0 12px 3px var(--dialGlow), inset 0 2px 6px rgba(var(--ink),.14), inset 0 -1px 0 #fff;
   }
+}
+
+/* ---- 회전목마 디자인 테마 ----
+   지붕·말·무대와, 앨범아트가 담긴 스노우볼까지 #carousel(carousel.js, WebGL)이 모두 그린다. .thumb는 자리만 지키고 보이지 않는다.
+   --cu는 장면의 길이 단위다. 캔버스 크기는 carousel.js의 SIZE와 같은 값이어야 한다. 낮은 화면에서는 기본 디자인으로 나온다.
+   블랙은 문 닫은 놀이공원처럼 어둡고 낡았다(빛바랜 와인색, 안개, 깜빡이는 전구). */
+#carousel { display: none; }
+@media (min-height: 641px) {
+  :root[data-art=carousel] #player {
+    --cbg: linear-gradient(#8aa6e2, #a3b8ec 42%, #b9c4f0 70%, #c9cdf5); --chalo: rgba(236,241,255,.9); --cblush: rgba(246,218,242,.7); --cedge: rgba(60,78,156,.34);
+    --solid: #34479c; --pearl: linear-gradient(150deg, #fff, #e6e9fb 32%, #f7dfee 52%, #c9d3f6 74%, #fff);
+    backdrop-filter: none;
+    background: radial-gradient(62% 32% at 50% 41%, var(--chalo), transparent), radial-gradient(75% 30% at 88% 6%, var(--cblush), transparent), var(--cbg) !important;
+  }
+  :root[data-art=carousel][data-theme=pink] #player { --cbg: linear-gradient(#f6b5cf, #fbcfe0 42%, #fde0ea 70%, #f6dcf1); --chalo: rgba(255,246,250,.95); --cblush: rgba(232,222,255,.75); --cedge: rgba(160,60,110,.3); --solid: #a8376c; --pearl: linear-gradient(150deg, #fff, #ffe3ee 32%, #ece2ff 52%, #f9c3d8 74%, #fff); }
+  :root[data-art=carousel][data-theme=white] #player { --cbg: linear-gradient(#dfe4ee, #eef1f7 42%, #f5f5fa 70%, #ece9f3); --chalo: rgba(255,255,255,.98); --cblush: rgba(248,226,238,.8); --cedge: rgba(50,56,84,.26); --solid: #3b4058; --pearl: linear-gradient(150deg, #fff, #eceff5 32%, #f8e8f0 52%, #d5dbe7 74%, #fff); }
+  :root[data-art=carousel]:not(.light) #player { --cbg: linear-gradient(#060508, #0d090e 34%, #1c0f16 62%, #120b11 80%, #070508); --chalo: rgba(124,58,44,.30); --cblush: rgba(70,24,42,.34); --cedge: rgba(0,0,0,.75); --solid: #d9c9bb; --onSolid: #1a0f14; --pearl: linear-gradient(160deg, #b5a697, #94857a); }
+  :root[data-art=carousel] #player > .artWrap { --cu: min(100cqw / 3.42, 100cqh / 4.62); aspect-ratio: 1 / 1.34; padding: 4px 0; }
+  :root[data-art=carousel] #player .thumb { grid-area: 1 / 1; visibility: hidden; }
+  :root[data-art=carousel] #player > .artWrap::before, :root[data-art=carousel] #player > .artWrap::after, :root[data-art=carousel] #carousel { grid-area: 1 / 1; margin: calc(var(--cu) * -.8); position: relative; pointer-events: none; }
+  /* 원점(스노우볼 가운데)에서 위로 2.8, 아래로 2.1칸. */
+  :root[data-art=carousel] #carousel { display: block; z-index: 2; top: calc(var(--cu) * .13); width: calc(var(--cu) * 3.9); height: calc(var(--cu) * 4.9); }
+  /* 무대 아래 바닥 그림자 */
+  :root[data-art=carousel] #player > .artWrap::before { content: ""; width: calc(var(--cu) * 3.7); height: calc(var(--cu) * .62); top: calc(var(--cu) * 2.2); border-radius: 50%; background: radial-gradient(closest-side, var(--cedge), transparent); }
+  /* 허공의 반짝이. 블랙에서는 낮게 깔린 안개가 대신한다. */
+  :root[data-art=carousel] #player > .artWrap::after { content: ""; top: calc(var(--cu) * .065); width: calc(var(--cu) * 3.9); height: calc(var(--cu) * 4.9); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 390 490' fill='white'%3E%3Cpath d='M44 58Q44 70 56 70Q44 70 44 82Q44 70 32 70Q44 70 44 58Z' opacity='1'/%3E%3Cpath d='M346 30Q346 44 360 44Q346 44 346 58Q346 44 332 44Q346 44 346 30Z' opacity='1'/%3E%3Cpath d='M96 20Q96 26 102 26Q96 26 96 32Q96 26 90 26Q96 26 96 20Z' opacity='0.8'/%3E%3Cpath d='M286 11Q286 18 293 18Q286 18 286 25Q286 18 279 18Q286 18 286 11Z' opacity='0.85'/%3E%3Cpath d='M14 190Q14 196 20 196Q14 196 14 202Q14 196 8 196Q14 196 14 190Z' opacity='0.8'/%3E%3Cpath d='M377 178Q377 186 385 186Q377 186 377 194Q377 186 369 186Q377 186 377 178Z' opacity='0.9'/%3E%3Cpath d='M20 325Q20 330 25 330Q20 330 20 335Q20 330 15 330Q20 330 20 325Z' opacity='0.6'/%3E%3Cpath d='M372 312Q372 318 378 318Q372 318 372 324Q372 318 366 318Q372 318 372 312Z' opacity='0.7'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+  :root[data-art=carousel]:not(.light) #player > .artWrap::after { z-index: 3; top: calc(var(--cu) * 1.98); width: calc(var(--cu) * 5.4); height: calc(var(--cu) * 1.5); margin-inline: calc(var(--cu) * -1.6); background: radial-gradient(50% 44% at 26% 56%, rgba(120,96,104,.34), transparent), radial-gradient(46% 38% at 74% 48%, rgba(104,84,96,.32), transparent), radial-gradient(50% 30% at 50% 66%, rgba(140,112,112,.26), transparent); }
+  /* 은빛 조작부 */
+  :root[data-art=carousel] #player .ctl.main { color: var(--solid); background: var(--pearl); box-shadow: 0 10px 26px var(--cedge), inset 0 1px 1px #fff, inset 0 -3px 8px rgba(120,130,200,.28), 0 0 0 4px rgba(255,255,255,.22); }
+  :root[data-art=carousel]:not(.light) #player .ctl.main { color: #1d1016; box-shadow: 0 10px 26px var(--cedge), inset 0 1px 0 rgba(255,255,255,.18); }
+  :root[data-art=carousel] #player .seek::-webkit-slider-thumb { background: var(--pearl); box-shadow: 0 0 0 1px rgba(255,255,255,.9), 0 1px 6px var(--cedge); }
+  :root[data-art=carousel]:not(.light) #player .seek::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(217,201,187,.6), 0 1px 6px var(--cedge); }
+  :root.light[data-art=carousel] #player :is(.folderRow, .folderTime, .titleText, .times, .bar, .ctl:not(.main)) { filter: none; }
 }

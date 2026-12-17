@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LP 위젯(멈춤). widget_lp_play.xml과 짝이다. 아래부터 받침 판, (앨범아트가 없을 때) 바이닐, 도는 판, 제자리 광택과 핀. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/wg_base" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_lp_base_dark" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_vinyl" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_lp_vinyl_hide" android:importantForAccessibility="no" />
+    <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent">
+        <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <ImageView android:id="@+id/wg_top" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_lp_hide_dark" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center" android:contentDescription="재생/일시정지">
+        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:layout_gravity="center" android:padding="8dp" android:background="@drawable/wg_play_shade" android:src="@drawable/wg_play" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

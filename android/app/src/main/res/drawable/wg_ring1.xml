@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 스노우볼 위젯 둘레의 빛 1번. 무한 ProgressBar가 한 바퀴씩 돌린다. 색은 MusicWidget이 표지에서 뽑아 입힌다. -->
+<rotate xmlns:android="http://schemas.android.com/apk/res/android" android:fromDegrees="0" android:toDegrees="360" android:pivotX="50%" android:pivotY="50%">
+    <bitmap android:src="@drawable/wg_glow1" android:filter="true" android:gravity="fill" />
+</rotate>

@@ -94,6 +94,15 @@ enum Artwork {
         return resize(image, maxSize)
     }
 
+    /// 앨범아트 숨기기용 흐린 그림. 만들지 못하면 원본 대신 nil을 돌려준다.
+    static func blurred(_ image: UIImage) -> UIImage? {
+        guard let input = CIImage(image: image) else { return nil }
+        let sigma = Double(max(input.extent.width, input.extent.height)) * 0.012
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: sigma)
+        guard let cg = CIContext().createCGImage(output, from: input.extent) else { return nil }
+        return UIImage(cgImage: cg)
+    }
+
     static func dataUrl(_ uri: String, maxSize: Int) -> String? {
         guard let image = image(uri, maxSize: maxSize), let jpeg = image.jpegData(compressionQuality: 0.85) else { return nil }
         return "data:image/jpeg;base64," + jpeg.base64EncodedString()

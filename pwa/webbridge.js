@@ -775,13 +775,30 @@
     if (queueFolder.startsWith('c:')) { const c = connOf(queueFolder); return c ? c.name : queueFolder.slice(queueFolder.lastIndexOf('/') + 1); }
     return queueFolder.replace(/^lib:[^:]*:?/, '');
   }
+  // 앨범아트 숨기기: 아주 작게 줄였다가 늘려서 흐리게 한다. (Safari는 캔버스 filter를 지원하지 않는다)
+  let hideArt = false;
+  async function blurred(url) {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    let from = img;
+    for (const n of [128, 48, 128, 512]) {
+      const c = document.createElement('canvas'), g = c.getContext('2d');
+      c.width = c.height = n;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(from, 0, 0, n, n);
+      from = c;
+    }
+    return from.toDataURL('image/jpeg', 0.85);
+  }
   function sessionMeta(t) {
     if (!session || typeof MediaMetadata === 'undefined') return;
     const base = { title: t.title, artist: folderTitle(), album: 'DIV AUDIO APP' };
     session.metadata = new MediaMetadata(base);
-    getThumb(t.uri, 512).then(url => {
-      if (url && q[qi] === t) session.metadata = new MediaMetadata({ ...base, artwork: [{ src: url, sizes: '512x512', type: 'image/jpeg' }] });
-    });
+    const hide = hideArt;
+    getThumb(t.uri, 512).then(url => url && hide ? blurred(url) : url).then(url => {
+      if (url && q[qi] === t && hide === hideArt) session.metadata = new MediaMetadata({ ...base, artwork: [{ src: url, sizes: '512x512', type: 'image/jpeg' }] });
+    }).catch(() => { /* 그림 없이 둔다 */ });
   }
   function sessionPosition() {
     if (!session || !session.setPositionState) return;
@@ -931,6 +948,11 @@
       emit();
     },
     setEq: async (enabled, gains) => setEq(enabled, gains),
+    setHideArt: async hide => {
+      if (hide === hideArt) return;
+      hideArt = hide;
+      if (q[qi]) sessionMeta(q[qi]);
+    },
     setTheme: async (dark, color) => {
       if (!hasDom) return;
       let m = document.querySelector('meta[name="theme-color"]');

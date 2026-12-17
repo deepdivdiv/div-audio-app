@@ -27,6 +27,8 @@
         readTags: uri => native.readTags({ uri }),
         writeTags: (uri, fields, art, removeArt) => native.writeTags({ uri, fields, art, removeArt: !!removeArt }),
         grantWrite: uri => native.grantWrite({ uri }),
+        // 홈 화면에 위젯 놓기. 홈 앱이 지원하지 않으면 false
+        pinWidget: kind => native.pinWidget({ kind }).then(r => r.ok),
         // 앨범아트 숨기기의 음표 물결: 트랙 구간(ms)의 비트 시각. iOS는 없으면 화면이 일정한 박자로 대신한다.
         scanBeats: (uri, from, to) => native.scanBeats({ uri, from, to }),
         // 다이얼 테마의 파형: 고른 간격의 지점마다 잰 소리 크기(0~1)
@@ -51,6 +53,8 @@
       setSpeed: speed => native.setSpeed({ speed }),
       setEq: (enabled, gains) => native.setEq({ enabled, gains }),
       setTheme: (dark, color) => native.setTheme({ dark, color }),
+      // 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게
+      setHideArt: hide => native.setHideArt({ hide }),
       widgetPrefs: prefs => native.widgetPrefs(prefs),
       takeWidget: () => native.takeWidget(),
       onZipBusy: cb => native.addListener('zipBusy', cb),
@@ -139,6 +143,8 @@
   }, 500);
   window.Bridge = {
     setTheme: async () => {},
+    setHideArt: async hide => { window.__hideArt = hide; },
+    pinWidget: async kind => { window.__pinned = kind; return true; },
     hasAccess: async () => ({ version: '1.1', granted: storeMock ? connected.length > 0 : !/noaccess/.test(location.hash) || !!window.__granted, store: storeMock }),
     requestAccess: async () => { window.__granted = true; if (storeMock && !connected.includes(MUSIC)) connected.push(MUSIC); return true; },
     removeFolder: async tree => { connected = connected.filter(x => x !== tree); return { granted: connected.length > 0 }; },

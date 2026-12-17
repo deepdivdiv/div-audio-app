@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:shareInterpolator="false">
+    <translate android:fromYDelta="-19%" android:toYDelta="19%" android:fromXDelta="-2.6%" android:toXDelta="2.6%" android:startOffset="500" android:duration="5400" android:repeatCount="infinite" android:interpolator="@android:anim/linear_interpolator" />
+    <alpha android:fromAlpha="0" android:toAlpha="1" android:startOffset="500" android:duration="5400" android:repeatCount="infinite" android:interpolator="@anim/wg_snow_fade" />
+</set>

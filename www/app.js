@@ -32,10 +32,15 @@
     return (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(s % 60);
   }
   function parseTime(t) {
-    const p = t.trim().split(':');
-    if (p.length < 2 || p.length > 3 || !p.every(x => /^\d+$/.test(x))) return null;
-    return p.reduce((a, x) => a * 60 + Number(x), 0) * 1000;
+    const p = t.trim().split(':'), last = p.length - 1;
+    if (p.length < 2 || p.length > 3 || !p.every((x, i) => (i === last ? /^\d+(\.\d{1,3})?$/ : /^\d+$/).test(x))) return null;
+    return Math.round(p.reduce((a, x) => a * 60 + Number(x), 0) * 1000);
   }
+  // 북마크 입력용: 0.1초까지 보여 준다.
+  const fmtFine = ms => fmt(ms) + '.' + Math.floor(Math.max(0, ms) % 1000 / 100);
+  // 네이티브는 0.5초마다 위치를 알려 준다. 그 사이에 흐른 만큼 더해 지금 들리는 위치를 구한다.
+  let positionAt = 0;
+  const livePosition = () => Math.min(duration || Infinity, position + (playing ? Math.min(1500, performance.now() - positionAt) * (speed || 1) : 0));
 
   // ---- 폴더 계산 ----
   const track = () => folder && folder.tracks[index];
@@ -4368,12 +4373,30 @@
   const pickScrollBar = fastScroll($('pickList'), $('pickScroll'));
 
   // ---- 북마크 입력 ----
+  // 정확한 시각은 markMs에 ms로 들고 있고, 칸에는 0.1초까지 보여 준다. 칸을 직접 고치면 고친 값을 쓴다.
+  let markMs = 0;
+  const markLimit = () => (editing ? editing.duration : track() && track().duration) || Infinity;
+  function setMarkMs(ms) {
+    markMs = Math.round(Math.max(0, Math.min(markLimit(), ms)));
+    $('markTime').value = fmtFine(markMs);
+    $('markError').hidden = true;
+  }
+  const markValue = () => ($('markTime').value === fmtFine(markMs) ? markMs : parseTime($('markTime').value));
+  for (const b of $('markSteps').querySelectorAll('[data-step]')) b.onclick = () => setMarkMs((markValue() ?? markMs) + Number(b.dataset.step));
+  // 찍을 자리부터 바로 들어 본다.
+  $('markListen').onclick = () => {
+    const ms = markValue();
+    if (ms === null || ms > markLimit()) { $('markError').hidden = false; return; }
+    position = ms; B.seekTo(ms); B.play();
+  };
   function openDialog(m) {
+    const now = livePosition();
     editing = m || null;
     const t = track();
     $('dialogTitle').textContent = m ? '북마크 수정' : '북마크 추가';
     $('dialogFile').textContent = m ? m.title : t.title;
-    $('markTime').value = fmt(m ? m.position : position);
+    setMarkMs(m ? m.position : now);
+    $('markListen').hidden = !!m && (!folder || trackIndexOf(m) !== index); // 다른 트랙의 북마크는 지금 듣는 것을 끊지 않는다
     $('markMemo').value = m ? m.memo : '';
     $('markError').hidden = true;
     $('dialog').hidden = false;
@@ -4383,7 +4406,7 @@
   $('markForm').onsubmit = e => {
     e.preventDefault();
     const ref = editing ? (g => g && g.tracks[trackIndexOf(editing, g)])(marksScope()) : track();
-    const ms = parseTime($('markTime').value);
+    const ms = markValue();
     if (ms === null || (ref && ms > ref.duration)) { $('markError').hidden = false; return; }
     const all = marks(), memo = $('markMemo').value.trim();
     if (editing) {
@@ -4451,6 +4474,16 @@
   // 홈 화면 위젯이 앱과 같은 테마 색과 건너뛰기 초를 쓰게 한다.
   function syncWidget() {
     if (B.widgetPrefs) B.widgetPrefs({ theme: prefs.theme, back: prefs.skipBack, fwd: prefs.skipFwd }).catch(() => {});
+  }
+  // 홈 화면에 놓을 위젯을 디자인별로 고른다(Android). LP는 레코드만, 다이얼은 다이얼만 나온다.
+  const WIDGETS = [['lp', 'LP'], ['glow', '스노우볼'], ['dial', '다이얼'], ['small', '기본 1x1'], ['square', '기본 2x2'], ['wide', '기본 4x1'], ['large', '기본 4x2']];
+  if (B.pinWidget) {
+    $('widgetSec').hidden = $('widgetPanel').hidden = false;
+    for (const [kind, name] of WIDGETS) {
+      const b = el('button', 'chip', name);
+      b.onclick = () => B.pinWidget(kind).catch(() => false).then(ok => { if (!ok) toast('홈 화면을 길게 눌러 위젯 목록에서 추가해 주세요.'); });
+      $('widgetChips').append(b);
+    }
   }
   // 위젯에서 누른 북마크를 가져와 합치고, 위젯의 재생 버튼으로 열렸으면 재생한다.
   async function takeWidget() {
@@ -4572,8 +4605,8 @@
   // 잠깐 있던 'CD' 색상 테마는 형태 설정으로 옮겼다.
   if (prefs.theme === 'cd') { prefs.theme = 'blue'; prefs.artShape = 'lp'; }
   if (prefs.artShape === 'cd') prefs.artShape = 'lp'; // CD 형태는 없앴다
-  // ---- 디자인 테마: 기본(네모) / LP(턴테이블). 색상 테마와 따로 고른다. LP는 재생 중에만 돈다. ----
-  const ART_SHAPES = [['square', '기본'], ['lp', 'LP'], ['dial', '다이얼']];
+  // ---- 디자인 테마: 기본(네모) / LP(턴테이블) / 다이얼 / 회전목마. 색상 테마와 따로 고른다. LP는 재생 중에만 돈다. ----
+  const ART_SHAPES = [['square', '기본'], ['lp', 'LP'], ['dial', '다이얼'], ['carousel', '회전목마']];
   function setArtShape(wanted) {
     const key = ART_SHAPES.some(s => s[0] === wanted) ? wanted : 'square';
     prefs.artShape = key;
@@ -4584,6 +4617,18 @@
   }
   const dialTall = matchMedia('(min-height: 561px)');
   const dialOn = () => prefs.artShape === 'dial' && dialTall.matches && !$('player').hidden;
+  // 회전목마: 앨범아트가 담긴 스노우볼 둘레를 말이 돈다(carousel.js). 이 테마를 처음 켤 때 준비하고, 재생 화면이 보일 때만 움직인다.
+  const carouselTall = matchMedia('(min-height: 641px)');
+  let carousel = null;
+  function renderCarousel() {
+    const on = prefs.artShape === 'carousel' && carouselTall.matches && !$('player').hidden && !document.hidden;
+    if (!carousel && on) carousel = Carousel.create($('carousel')) || { update() {}, redraw() {}, drag() {} };
+    if (carousel) carousel.update({ on, playing: playing && !reduceMotion.matches, theme: prefs.theme, art: $('art').hidden ? '' : $('art').src, hide: prefs.hideArt });
+  }
+  document.addEventListener('visibilitychange', renderCarousel);
+  new MutationObserver(renderCarousel).observe($('player'), { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(renderCarousel).observe($('art'), { attributes: true, attributeFilter: ['src', 'hidden'] });
+  new ResizeObserver(() => { renderCarousel(); if (carousel) carousel.redraw(); }).observe($('carousel'));
   // 파형은 네이티브가 트랙의 여러 지점에서 소리 크기를 재어 준다. ZIP 트랙과 iOS·웹은 없어서 고른 눈금으로 나온다.
   function dialWave(t) {
     const text = dial.waves[t.uri];
@@ -4610,8 +4655,22 @@
     }
     return dial.marks;
   }
+  // 기본·LP 디자인: 재생 막대 안에 북마크 자리를 점으로 찍는다(다이얼은 파형 바깥에 직접 그린다).
+  // 지나온 쪽은 막대가 진하므로 점을 반대 색으로 한다. 가로 자리는 손잡이(15px)가 그 시각에 있을 때의 가운데와 맞춘다.
+  function renderSeekMarks(t) {
+    const list = t && duration && !$('player').hidden ? dialMarks(t) : [], el = $('trackSeek'), now = el.value / 1000;
+    const dots = list.map(m => {
+      const f = Math.min(1, m.position / duration);
+      return `radial-gradient(circle at calc(7.5px + (100% - 15px) * ${f.toFixed(4)}) 50%, ${f <= now ? 'var(--onSolid)' : 'var(--solid)'} 2px, transparent 2.5px)`;
+    }).join(',') || 'none';
+    if (dots === dial.seekDots) return;
+    dial.seekDots = dots;
+    el.style.setProperty('--marks', dots);
+  }
   function renderDial() {
+    renderCarousel();
     const t = track();
+    renderSeekMarks(t);
     if (!t || !dialOn()) return;
     if (!dial.knob) {
       dial.knob = true;
@@ -4625,11 +4684,13 @@
     const all = dial.heldAll, to = all === null ? null : locate(all * total); // 폴더 막대를 끄는 중이면 옮겨 갈 트랙과 폴더 시간을 보여 준다
     $('dialNo').textContent = `${(to ? to.index : index) + 1} / ${folder.tracks.length}`;
     if (to) { $('trackTitle').textContent = folder.tracks[to.index].title; $('timeCur').textContent = fmt(all * total); $('timeDur').textContent = fmt(total); }
-    const past = prefs.hideArt ? null : list.filter(m => m.memo && m.position <= now + 300).pop(), q = $('dialQuote');
-    q.hidden = !past;
-    if (past) {
+    const past = list.filter(m => m.memo && m.position <= now + 300).pop(), q = $('dialQuote');
+    // 5초 동안 보이고 흐려지며 사라진다(배속이면 그만큼 트랙이 더 흐른다). 흐려지는 동안만 잠깐 더 남겨 둔다.
+    const age = past ? (now - past.position) / (speed || 1) : Infinity;
+    q.hidden = age >= 5800;
+    if (!q.hidden) {
       q.firstChild.textContent = past.memo; q.lastChild.textContent = '북마크 ' + fmt(past.position);
-      q.classList.toggle('fresh', now - past.position < 20000);
+      q.classList.toggle('fresh', age < 5000);
     }
     const wave = dialWave(t), o = { f, folder: all !== null ? all : total ? folderPos() / total : null, grab: all !== null, wave, marks: duration ? list.map(m => m.position / duration) : [], acc: dial.acc, ink: dial.ink, bg: dial.bg };
     const key = [t.uri, f.toFixed(4), o.folder === null ? '' : o.folder.toFixed(4), o.grab, !!wave, o.marks.join(), o.acc, o.ink, $('dialRing').clientWidth].join('|');
@@ -4688,6 +4749,8 @@
     savePrefs();
     document.documentElement.classList.toggle('hideArt', prefs.hideArt);
     $('artHideToggle').classList.toggle('on', prefs.hideArt);
+    // 알림·잠금화면 카드의 앨범아트도 함께 가린다. PC 프로그램의 브리지에는 아직 없다.
+    if (Bridge.setHideArt) Bridge.setHideArt(prefs.hideArt).catch(() => {});
   }
   $('artHideToggle').onclick = () => setArtHidden(!prefs.hideArt);
   setArtHidden(prefs.hideArt);
@@ -4892,6 +4955,7 @@
       if (dir === 'x') {
         const stuck = (dx > 0 && index === 0) || (dx < 0 && onLastTrack());
         thumbEl.style.transform = `translateX(${stuck ? dx * 0.25 : dx}px)`;
+        if (carousel) carousel.drag(stuck ? dx * 0.25 : dx);
       } else {
         $('player').style.transform = `translateY(${dy > 0 ? dy : dy * 0.25}px)`;
       }
@@ -4899,6 +4963,7 @@
     onEnd({ dir, dx, dy, vx, vy, cancelled }) {
       const width = $('player').clientWidth;
       if (dir === 'x') {
+        if (carousel) carousel.drag(null, vx);
         const go = !cancelled && (Math.abs(dx) > width * 0.25 || Math.abs(vx) > 0.6);
         const toNext = dx < 0;
         if (!go || (toNext ? onLastTrack() : index === 0)) { animateTo(thumbEl, '', null); return; }
@@ -5156,7 +5221,7 @@
     el.addEventListener('input', () => { dragging = true; el.style.setProperty('--p', el.value / 10 + '%'); onPreview(el.value / 1000); });
     el.addEventListener('change', () => { dragging = false; onCommit(el.value / 1000); });
   }
-  bindSeek($('trackSeek'), r => B.seekTo(r * duration), r => { $('timeCur').textContent = fmt(r * duration); });
+  bindSeek($('trackSeek'), r => B.seekTo(r * duration), r => { $('timeCur').textContent = fmt(r * duration); renderSeekMarks(track()); });
   bindSeek($('folderSeek'), r => {
     const p = locate(r * folderTotal());
     if (p.index === index) B.seekTo(p.position); else B.skipTo(p.index, p.position);
@@ -5168,7 +5233,7 @@
   const BEAT_WIN = 30000;
   const beat = { uri: null, from: 0, to: 0, times: [], power: [], loading: false, failed: false, raf: 0, pos: 0, at: 0, last: -1, req: 0 };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const beatOn = () => prefs.hideArt && prefs.artShape !== 'lp' && playing && !$('player').hidden && !document.hidden && !!track() && !reduceMotion.matches;
+  const beatOn = () => prefs.hideArt && prefs.artShape !== 'lp' && prefs.artShape !== 'carousel' && playing && !$('player').hidden && !document.hidden && !!track() && !reduceMotion.matches;
   function beatLoad(from, len) {
     const uri = beat.uri, req = ++beat.req;
     const done = r => {
@@ -5233,9 +5298,10 @@
     sleepUntil = s.sleepLeft > 0 ? Date.now() + s.sleepLeft : 0;
     sleepEnd = !!s.sleepEnd;
     renderSleepLabel();
-    index = s.index; position = s.position; playing = s.playing;
+    index = s.index; position = s.position; playing = s.playing; positionAt = performance.now();
     document.documentElement.classList.toggle('isPlaying', !!playing); // CD 형태: 재생 중에만 돈다.
     if (!!playing !== !!dirTimer) moveDirs(playing);
+    renderCarousel();
     if (s.speed && roundSpeed(s.speed) !== speed) {
       speed = roundSpeed(s.speed);
       $('btnSpeed').textContent = speedText(speed);

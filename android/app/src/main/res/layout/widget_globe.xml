@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 스노우볼 위젯(멈춤. 눈은 바닥에 쌓여 있다). 아래부터 그림자, 유리구슬에 굴절된 앨범아트(WidgetArt.globe), 눈, 유리. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_shadow" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_scene" android:importantForAccessibility="no" />
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_glass" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center" android:contentDescription="재생/일시정지">
+        <ImageView android:layout_width="34dp" android:layout_height="34dp" android:layout_gravity="center" android:padding="8dp" android:background="@drawable/wg_play_shade" android:src="@drawable/wg_play" android:tint="#FFFFFF" android:importantForAccessibility="no" />
+    </FrameLayout>
+</FrameLayout>

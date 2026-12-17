@@ -2,6 +2,8 @@ package com.snet.musicapk;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -10,6 +12,7 @@ import androidx.annotation.Nullable;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.Player;
 import androidx.media3.common.audio.AudioProcessor;
@@ -44,6 +47,8 @@ public class PlaybackService extends MediaSessionService {
     static volatile long[] queueDurations;
     /** 한 곡만 재생: 곡이 끝나면 다음 곡으로 넘어가지 않고 멈춘다. 반복은 플레이어의 repeatMode가 맡는다. */
     static volatile boolean playOnce;
+    /** 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게 한다(ArtLoader). 앱 화면 없이 서비스만 켜져도 알도록 저장해 둔다. */
+    static volatile boolean hideArt;
 
     private MediaSession session;
     private ExoPlayer exo;
@@ -179,6 +184,45 @@ public class PlaybackService extends MediaSessionService {
         }
     }
 
+    private static SharedPreferences artPrefs(Context context) {
+        return context.getSharedPreferences("art", MODE_PRIVATE);
+    }
+
+    /** 위젯은 서비스가 꺼져 있어도 그려지므로 저장된 값을 바로 읽는다. */
+    static boolean artHidden(Context context) {
+        return artPrefs(context).getBoolean("hide", false);
+    }
+
+    /** 앨범아트 숨기기를 저장하고, 떠 있는 알림·잠금화면 카드에 바로 반영한다. 메인 스레드에서만 쓴다. */
+    static void setHideArt(Context context, boolean hide) {
+        boolean changed = artHidden(context) != hide;
+        hideArt = hide;
+        if (!changed) {
+            return;
+        }
+        artPrefs(context).edit().putBoolean("hide", hide).apply();
+        PlaybackService service = instance;
+        if (service != null) {
+            service.refreshArt();
+        }
+        MusicWidget.reloadArt(context);
+    }
+
+    /**
+     * 세션은 트랙 정보가 달라져야 그림을 다시 읽는다. 정보를 비교할 때 extras는 있는지 없는지만 보므로
+     * 빈 extras를 넣었다 뺐다 해서 다르게 만든다. 주소가 그대로라 재생은 끊기지 않는다.
+     */
+    private void refreshArt() {
+        MediaItem item = exo == null ? null : exo.getCurrentMediaItem();
+        if (item == null) {
+            return;
+        }
+        MediaMetadata meta = item.mediaMetadata;
+        exo.replaceMediaItem(exo.getCurrentMediaItemIndex(), item.buildUpon()
+            .setMediaMetadata(meta.buildUpon().setExtras(meta.extras == null ? new Bundle() : null).build())
+            .build());
+    }
+
     /** 위젯이 같은 프로세스에서 바로 조작한다. 메인 스레드에서만 쓴다. */
     @Nullable
     Player player() {
@@ -197,6 +241,7 @@ public class PlaybackService extends MediaSessionService {
     public void onCreate() {
         super.onCreate();
         requestedSpeed = 1f;
+        hideArt = artHidden(this);
         resume = new ResumeStore(this);
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this) {
             @Override
@@ -228,6 +273,7 @@ public class PlaybackService extends MediaSessionService {
         // 알림·퀵패널의 미디어 카드를 누르면 앱의 재생 화면을 연다.
         session = new MediaSession.Builder(this, exo)
             .setCallback(new Callback())
+            .setBitmapLoader(new ArtLoader(this))
             .setSessionActivity(MusicWidget.openPlayer(this))
             .build();
         instance = this;

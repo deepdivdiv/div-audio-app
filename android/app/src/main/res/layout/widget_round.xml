@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 다이얼: 둥근 그림 하나(WidgetArt). 배경은 투명하다. 가운데를 누르면 재생/정지, 나머지는 앱 열기. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center" android:contentDescription="재생/일시정지" />
+</FrameLayout>

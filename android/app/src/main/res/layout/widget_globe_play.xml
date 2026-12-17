@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 스노우볼 위젯(재생 중). 아래부터 그림자, 유리구슬에 굴절된 앨범아트(WidgetArt.globe), 눈, 유리. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/wg_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_shadow" android:importantForAccessibility="no" />
+    <ImageView android:id="@+id/wg_art" android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_scene" android:importantForAccessibility="no" />
+    <!-- 눈: 먼 눈과 가까운 눈 세 겹씩이 차례로 나타나 내려오다 사라진다. 눈송이는 움직여도 구슬을 벗어나지 않는 자리에만 그려 두었다
+         (홈 화면에서는 clipToOutline으로 둥글게 자르는 것이 듣지 않았다). 같은 그림을 뒤집어 겹마다 다르게 보이게 한다. -->
+    <!-- 움직이는 거리(%)가 구슬 크기 기준이 되도록 정사각형 틀 안에 넣는다. -->
+    <FrameLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center">
+        <ImageView android:layout_width="wrap_content" android:layout_height="wrap_content" android:adjustViewBounds="true" android:src="@drawable/wg_square" android:importantForAccessibility="no" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_far_1">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_far" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_far_2">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:scaleX="-1" android:src="@drawable/wg_globe_far" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_far_3">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:scaleY="-1" android:src="@drawable/wg_globe_far" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_near_1">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_near" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_near_2">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:scaleX="-1" android:src="@drawable/wg_globe_near" android:importantForAccessibility="no" />
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="match_parent" android:layoutAnimation="@anim/wg_snow_near_3">
+            <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:scaleY="-1" android:src="@drawable/wg_globe_near" android:importantForAccessibility="no" />
+        </FrameLayout>
+    </FrameLayout>
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:scaleType="fitCenter" android:src="@drawable/wg_globe_glass" android:importantForAccessibility="no" />
+    <!-- 둘레를 도는 빛. 빠르기와 방향이 다른 세 겹이 겹쳤다 떨어지며 숨 쉬듯 밝아진다. -->
+    <ProgressBar android:id="@+id/wg_ring1" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminate="true" android:indeterminateOnly="true" android:indeterminateBehavior="repeat" android:indeterminateDuration="7000" android:interpolator="@android:anim/linear_interpolator" android:indeterminateDrawable="@drawable/wg_ring1" android:importantForAccessibility="no" />
+    <ProgressBar android:id="@+id/wg_ring2" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminate="true" android:indeterminateOnly="true" android:indeterminateBehavior="repeat" android:indeterminateDuration="9500" android:interpolator="@android:anim/linear_interpolator" android:indeterminateDrawable="@drawable/wg_ring2" android:importantForAccessibility="no" />
+    <ProgressBar android:id="@+id/wg_ring3" android:layout_width="match_parent" android:layout_height="match_parent" android:indeterminate="true" android:indeterminateOnly="true" android:indeterminateBehavior="repeat" android:indeterminateDuration="4600" android:interpolator="@android:anim/linear_interpolator" android:indeterminateDrawable="@drawable/wg_ring3" android:importantForAccessibility="no" />
+    <FrameLayout android:id="@+id/wg_play" android:layout_width="64dp" android:layout_height="64dp" android:layout_gravity="center" android:contentDescription="재생/일시정지">
+    </FrameLayout>
+</FrameLayout>

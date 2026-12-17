@@ -1243,12 +1243,29 @@ public class MusicPlayerPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게 한다. */
+    @PluginMethod
+    public void setHideArt(PluginCall call) {
+        boolean hide = call.getBoolean("hide", false);
+        getActivity().runOnUiThread(() -> {
+            PlaybackService.setHideArt(getContext(), hide);
+            call.resolve();
+        });
+    }
+
     // ---- 홈 화면 위젯 ----
 
     @PluginMethod
     public void widgetPrefs(PluginCall call) {
         MusicWidget.setPrefs(getContext(), call.getString("theme", "black"), call.getInt("back", 10), call.getInt("fwd", 10));
         call.resolve();
+    }
+
+    @PluginMethod
+    public void pinWidget(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("ok", MusicWidget.pin(getContext(), call.getString("kind", "")));
+        call.resolve(result);
     }
 
     /** 위젯에서 누른 북마크와 '재생' 요청을 가져간다. */
