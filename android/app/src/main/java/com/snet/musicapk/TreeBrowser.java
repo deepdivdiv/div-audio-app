@@ -150,9 +150,6 @@ final class TreeBrowser {
         if (path == null || path.isEmpty()) {
             return listRoots(context);
         }
-        if (path.startsWith(ZipLibrary.PATH_PREFIX)) {
-            return listZip(ZipLibrary.load(context, path));
-        }
         if (path.startsWith(ZIP_PREFIX)) {
             Uri uri = Uri.parse(path.substring(ZIP_PREFIX.length()));
             return listZip(ZipLibrary.open(context, source(context, uri), onSlow));
@@ -170,7 +167,7 @@ final class TreeBrowser {
         throw new IOException("ZIP 파일을 찾을 수 없습니다. 폴더를 다시 연결해 주세요.");
     }
 
-    private static JSObject listZip(JSObject zip) throws JSONException {
+    static JSObject listZip(JSObject zip) throws JSONException {
         String source = zip.getString("source");
         boolean known = source != null && source.startsWith("content:");
         String parent = known ? parent(source) : null;

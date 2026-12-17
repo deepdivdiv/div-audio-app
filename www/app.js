@@ -20,6 +20,9 @@
   const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   // 앨범아트가 없는 트랙에 보여 줄 그림(설정에서 고른 이미지, data URL). 없으면 음표 그림.
   let noArtImage = load('noArtImage', null);
+  // 다이얼 테마: 파형(트랙마다 한 번 재서 저장), 표지에서 뽑은 빛 색, 끌고 있는 위치
+  const DIAL_POINTS = 150, DIAL_KEEP = 200;
+  const dial = { waves: load('waves', {}), asked: new Set(), acc: 'hsl(35 14% 78%)', held: null, heldAll: null, drawn: '', knob: false, raw: null, uri: null, marks: [] };
   const marks = () => load('bookmarks', []);
 
   // ---- 시간 ----
@@ -55,6 +58,7 @@
     if (id === 'player') rememberReturn();
     for (const s of ['folders', 'player', 'sheet', 'settings']) $(s).hidden = s !== id;
     rememberUi();
+    renderDial();
   }
   // 재생 화면에 들어오기 직전에 보던 목록. 재생 화면에서 나가면 그 목록으로 돌아간다.
   // 재생 화면에서 연 파일·북마크 리스트는 재생 화면의 일부라서 기억하지 않는다.
@@ -123,6 +127,7 @@
     $('playIcon').setAttribute('d', playing ? PAUSE : PLAY);
     renderMini();
     liveProgress();
+    renderDial();
   }
   // 같은 앨범의 곡으로 넘어갈 때 깜빡이지 않도록 결과가 온 뒤에만 교체한다.
   let realArt = null; // 트랙에 실제로 들어 있는 앨범아트(없으면 null)
@@ -132,29 +137,165 @@
     if (url === currentArt) return;
     currentArt = url;
     $('art').hidden = !url;
-    $('bgArt').classList.toggle('on', !!url);
-    if (url) { $('art').src = url; $('bgArt').src = url; }
-    tintFromArt(url);
+    if (url) $('art').src = url;
+    // 배경에는 트랙에 든 앨범아트만 쓴다. '앨범아트가 없을 때' 그림은 배경으로 깔지 않는다.
+    $('bgArt').classList.toggle('on', !!realArt);
+    $('bgWave').classList.toggle('on', !!realArt);
+    if (realArt) $('bgArt').src = realArt;
+    tintFromArt(realArt);
   }
-  // 블랙 테마 배경: 앨범아트에서 대표 색 3가지를 떠서 화면 가장자리에 번지게 깐다.
-  // 흐린 아트를 그대로 깔면 회색·살색이 섞여 탁한 갈색이 되므로, 색을 뽑아 어두운 배경에 맞게 채도·밝기를 맞춘다.
+  // LP 소리골: 진하기가 제각각인 가는 원호를 한 번만 그려 둔다. 검은 선은 곱하기처럼 표지를 어둡게, 흰 선은 살짝 밝게 한다.
+  // 원을 다 잇지 않고 군데군데 끊어서, 판이 돌 때 결이 도는 것이 보인다.
+  (function drawGrooves() {
+    const cv = $('grooves'), cx = cv.getContext('2d'), c = cv.width / 2, R = c * .955;
+    const line = (r, from, len, rgb, a, w) => {
+      cx.beginPath(); cx.arc(c, c, r, from, from + len);
+      cx.strokeStyle = `rgba(${rgb},${a.toFixed(3)})`; cx.lineWidth = w; cx.stroke();
+    };
+    const rnd = Math.random, TAU = Math.PI * 2;
+    // 진하고 또렷한 선은 금이 간 것처럼 보이므로 쓰지 않는다. 넓고 옅은 띠로 결의 흐름을 만들고 그 위에 가는 결을 얹는다.
+    for (let r = c * .12; r < R; r += 5) line(r, rnd() * TAU, 2.5 + rnd() * 3.5, rnd() < .6 ? '0,0,0' : '255,255,255', .005 + rnd() * .013, 4 + rnd() * 9);
+    for (let r = c * .12; r < R; r += 1.6) {
+      line(r, 0, TAU, '0,0,0', .02 + rnd() * .06, .9);
+      line(r + .8, rnd() * TAU, 1.5 + rnd() * 2.5, rnd() < .55 ? '0,0,0' : '255,255,255', .02 + rnd() * .045, .8);
+    }
+    // 아주 옅은 입자. 판과 함께 돈다.
+    const g = document.createElement('canvas'); g.width = g.height = cv.width;
+    const gx = g.getContext('2d'), im = gx.createImageData(g.width, g.width), d = im.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = rnd() < .5 ? 0 : 255; d[i + 3] = rnd() * rnd() * 30; }
+    gx.putImageData(im, 0, 0);
+    cx.beginPath(); cx.arc(c, c, R, 0, TAU); cx.clip();
+    cx.drawImage(g, 0, 0);
+  })();
+  // LP 광택: 결을 따라 부채꼴로 번지는 빛. 가장자리가 서서히 사라지고(날카로우면 촌스럽다), 가운데로 갈수록 옅어진다.
+  (function drawSheen() {
+    const cv = $('sheen'), cx = cv.getContext('2d'), c = cv.width / 2, R = c * .955, TAU = Math.PI * 2;
+    if (!cx.createConicGradient) return;
+    const cone = cx.createConicGradient(0, c, c);
+    const glow = (d, at, k) => { // 각도 차이에 따라 매끄럽게 줄어드는 빛. 줄기(9도)와 번짐(20·42도)을 겹친다. 줄기만 세면 쏠려 보이고 번짐만 있으면 광택이 사라진다
+      const x = Math.abs(((d - at + 540) % 360) - 180);
+      return k * (.32 * Math.exp(-((x / 9) ** 2)) + .24 * Math.exp(-((x / 20) ** 2)) + .13 * Math.exp(-((x / 42) ** 2)));
+    };
+    for (let d = 0; d <= 360; d += 3) cone.addColorStop(d / 360, `rgba(255,255,255,${(.02 + glow(d, 225, 1) + glow(d, 45, .92)).toFixed(3)})`);
+    cx.fillStyle = cone;
+    cx.beginPath(); cx.arc(c, c, R, 0, TAU); cx.fill();
+    // 결: 빛을 군데군데 덜어 내서 만든다. 빛이 없는 곳에는 아무것도 보이지 않는다.
+    cx.globalCompositeOperation = 'destination-out';
+    for (let r = c * .08; r < R; r += 1.7) {
+      cx.beginPath(); cx.arc(c, c, r, 0, TAU);
+      cx.strokeStyle = `rgba(0,0,0,${(Math.random() * .42).toFixed(3)})`; cx.lineWidth = 1.3; cx.stroke();
+    }
+    cx.globalCompositeOperation = 'destination-in';
+    const fade = cx.createRadialGradient(c, c, 0, c, c, R);
+    for (const [at, a] of [[0, 0], [.08, .3], [.25, .8], [.45, 1], [.9, 1], [1, .8]]) fade.addColorStop(at, `rgba(0,0,0,${a})`);
+    cx.fillStyle = fade; cx.fillRect(0, 0, cv.width, cv.width);
+  })();
+  // ---- 일렁이는 배경 ----
+  // 흐린 앨범아트를 아주 작은 그림(가로 60칸)으로 한 번만 만들어 두고, 재생 중에 그 그림을 물에 비친 것처럼 휘었다 폈다 하며 크게 늘려 깐다.
+  // 큰 그림을 매번 다시 흐리지 않아서 가볍다. 밝은 테마와 앨범아트가 없을 때는 색 번짐(#bg::before)이 천천히 늘었다 줄었다 한다.
+  const WAVE_W = 60, WAVE_PAD = 12;
+  const wave = { im: null, dim: 1, w: 0, h: 0, to: null, from: null, mix: 1, out: null, cx: null, time: 0, fade: 0 };
+  const waveOk = 'filter' in CanvasRenderingContext2D.prototype; // 없으면 예전처럼 흐린 <img>를 그대로 깐다.
+  if (waveOk) $('bg').classList.add('waves');
+  function setWave(im, dim) {
+    if (!waveOk) return;
+    const W = WAVE_W, H = Math.max(20, Math.round(W * window.innerHeight / window.innerWidth)), P = WAVE_PAD;
+    const cv = document.createElement('canvas'), w = cv.width = W + P * 2, h = cv.height = H + P * 2;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    // 가장자리까지 꽉 차게(cover) 깔고 미리 흐리게·어둡게 한다. 값은 theme.css의 #bg img와 같다.
+    // 화면 밖 여유(WAVE_PAD)는 더 크게 깐 같은 그림으로 채우고, 그 위에 제 크기로 덮는다.
+    cx.filter = `blur(${(20 * W / window.innerWidth).toFixed(2)}px) brightness(${dim}) saturate(1.45)`;
+    for (const [bw, bh] of [[w * 1.1, h * 1.1], [W * 1.14, H * 1.14]]) {
+      const k = Math.max(bw / im.naturalWidth, bh / im.naturalHeight), iw = im.naturalWidth * k, ih = im.naturalHeight * k;
+      cx.drawImage(im, (w - iw) / 2, (h - ih) / 2, iw, ih);
+    }
+    const to = cx.getImageData(0, 0, w, h).data, same = wave.to && wave.w === W && wave.h === H;
+    if (!same) {
+      const out = $('bgWave');
+      out.width = W; out.height = H;
+      wave.cx = out.getContext('2d');
+      wave.out = wave.cx.createImageData(W, H);
+      wave.out.data.fill(255);
+    }
+    wave.from = same ? waveNow() : null;
+    Object.assign(wave, { im, dim, w: W, h: H, to, mix: same ? 0 : 1 });
+    drawWave();
+    // 트랙이 바뀌면 앞 그림에서 부드럽게 넘어간다. 멈춰 있을 때도 넘어가는 동안만 그린다.
+    clearInterval(wave.fade);
+    if (!same) return;
+    wave.fade = setInterval(() => {
+      wave.mix = Math.min(1, wave.mix + .06);
+      drawWave();
+      if (wave.mix >= 1) { wave.from = null; clearInterval(wave.fade); }
+    }, 50);
+  }
+  // 넘어가는 중이면 지금 섞인 그림, 아니면 다 바뀐 그림
+  function waveNow() {
+    if (!wave.from || wave.mix >= 1) return wave.to;
+    const a = wave.from, b = wave.to, m = wave.mix, r = new Uint8ClampedArray(b.length);
+    for (let i = 0; i < b.length; i++) r[i] = a[i] + (b[i] - a[i]) * m;
+    return r;
+  }
+  function drawWave() {
+    if (!wave.to) return;
+    const { w, h, time: t } = wave, src = waveNow(), row = (w + WAVE_PAD * 2) * 4, d = wave.out.data, sin = Math.sin;
+    // 제자리에서 휘는 물결: 자리마다 휘는 방향은 정해져 있고(sin(자리)), 그 세기만 시간에 따라 왔다 갔다 한다(sin(시간), 8~13초).
+    // sin(자리 + 시간)으로 하면 그림이 한쪽으로 흘러가는 것처럼 보인다. 움직이는 폭은 WAVE_PAD를 넘지 않는다.
+    const a1 = 5.6 * sin(t * .8), a2 = 4.4 * sin(t * .57 + 1), b1 = 5.6 * sin(t * .68 + 2), b2 = 4.8 * sin(t * .5 + .7);
+    const colX = [], colY = [];
+    for (let x = 0; x < w; x++) { colX[x] = x + WAVE_PAD + a2 * sin(x * .15 + 1.3); colY[x] = b1 * sin(x * .13 + .8); }
+    for (let y = 0, o = 0; y < h; y++) {
+      const rowX = a1 * sin(y * .12), rowY = y + WAVE_PAD + b2 * sin(y * .11 + .4);
+      for (let x = 0; x < w; x++, o += 4) {
+        const sx = colX[x] + rowX, sy = rowY + colY[x];
+        const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, i = y0 * row + x0 * 4;
+        const a = (1 - fx) * (1 - fy), b = fx * (1 - fy), c = (1 - fx) * fy, e = fx * fy;
+        for (let n = 0; n < 3; n++) d[o + n] = src[i + n] * a + src[i + 4 + n] * b + src[i + row + n] * c + src[i + row + 4 + n] * e + .5;
+      }
+    }
+    wave.cx.putImageData(wave.out, 0, 0);
+  }
+  function tickWave(dt) {
+    if (document.hidden) return;
+    wave.time += dt / 1000;
+    const root = document.documentElement, t = wave.time;
+    if (waveOk && realArt && root.classList.contains('artTint') && !root.classList.contains('light')) { if (wave.mix >= 1) drawWave(); return; }
+    // 색 번짐은 가운데를 잡고 늘었다 줄었다 비틀린다(옮겨 가지 않는다).
+    $('bg').style.setProperty('--drift', `skew(${(Math.sin(t * .5) * 5).toFixed(2)}deg) scale(${(1.35 + Math.sin(t * .68) * .13).toFixed(3)}, ${(1.22 + Math.sin(t * .57 + 1.5) * .12).toFixed(3)})`);
+  }
+  window.addEventListener('resize', () => { if (wave.im && realArt) { wave.to = null; setWave(wave.im, wave.dim); } }); // 폴드·회전으로 화면 비율이 바뀐다.
+  // 블랙 테마 배경: 앨범아트를 흐리게 깔고, 표지가 밝을수록 더 어둡게 해서 흰 글자가 늘 읽히게 한다.
+  // 흐린 아트만 깔면 회색·살색이 섞여 탁해지므로, 대표 색 3가지를 뽑아 채도·밝기를 맞춰 옅게 덧씌운다.
   function tintFromArt(url) {
     const root = document.documentElement;
-    if (!url) { root.classList.remove('artTint'); return; }
+    if (!url) { root.classList.remove('artTint'); setDialColor(null); return; }
     const im = new Image();
     im.onload = () => {
-      if (url !== currentArt) return;
+      if (url !== realArt) return;
       let px;
       try {
         const N = 40, cv = document.createElement('canvas'); cv.width = cv.height = N;
         const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0, N, N);
         px = cx.getImageData(0, 0, N, N).data;
       } catch { root.classList.remove('artTint'); return; } // 다른 출처 이미지면 기존 흐린 아트 배경을 쓴다.
-      artPalette(px).forEach((c, i) => $('bg').style.setProperty('--art' + (i + 1), c));
+      $('bg').style.setProperty('--artDim', artDim(px));
+      const colors = artPalette(px);
+      colors.forEach((c, i) => $('bg').style.setProperty('--art' + (i + 1), c));
+      setDialColor(colors);
       root.classList.add('artTint');
+      setWave(im, artDim(px));
     };
     im.onerror = () => root.classList.remove('artTint');
     im.src = url;
+  }
+  // 흐려진 뒤에도 밝게 남을 자리를 찾는다: 40x40을 5x5칸으로 뭉갠 것 가운데 가장 밝은 칸을 기준으로 어둡게 한다.
+  function artDim(px) {
+    const cells = new Array(25).fill(0);
+    for (let i = 0; i < px.length; i += 4) {
+      const n = i / 4, cell = Math.floor(n / 40 / 8) * 5 + Math.floor((n % 40) / 8);
+      cells[cell] += (.2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2]) / 255 / 64;
+    }
+    return Math.min(.95, .5 / Math.max(.01, ...cells)).toFixed(2);
   }
   function artPalette(px) {
     // 색을 4비트씩 묶어 많이 쓰인 색 무리를 찾는다. 너무 검거나 흰 칸은 덜 친다.
@@ -181,6 +322,16 @@
       const S = Math.round((ss < .05 ? ss : Math.min(.85, Math.max(.4, ss * 1.4))) * 100), L = Math.round(Math.min(.48, Math.max(.34, ll * .75)) * 100);
       return 'hsl(' + Math.round(hh) + ' ' + S + '% ' + L + '% / .85)';
     });
+  }
+  // 다이얼의 빛 색: 블랙·화이트 테마는 표지 대표 색 가운데 색이 있는 첫 번째(네온처럼 튀지 않게 채도를 누른다. 흑백 표지면 회색), 핑크·연블루는 테마 색.
+  function setDialColor(colors) {
+    if (colors !== undefined) dial.hsl = (colors || []).map(c => c.match(/[\d.]+/g).map(Number)).find(c => c[1] >= 30) || null;
+    const root = document.documentElement, light = root.classList.contains('light'), own = { pink: [332, 54, 50], blue: [212, 65, 47] }[root.dataset.theme];
+    const [h, s, l] = own || (dial.hsl ? [dial.hsl[0], Math.min(60, dial.hsl[1]), light ? 42 : 66] : light ? [225, 6, 36] : [35, 14, 78]);
+    dial.acc = `hsl(${h} ${s}% ${l}%)`;
+    root.style.setProperty('--dialAcc', dial.acc);
+    root.style.setProperty('--dialGlow', `hsl(${h} ${s}% 50% / ${light ? .12 : .17})`);
+    renderDial();
   }
   function hueGap(a, b) {
     if (a[1] < .12 || b[1] < .12) return a[1] < .12 && b[1] < .12 ? 0 : 180;
@@ -219,7 +370,8 @@
   // 음표 하나. 목록·달력·재생 화면·정산 이미지에서 같이 쓴다. (위젯은 res/drawable/wg_note.xml)
   const NOTE = 'M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z';
   const ICONS = {
-    folder: '<svg viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.7c.7 0 1.3.3 1.8.8l1 1.2h6.5A2.5 2.5 0 0 1 21 9.5v7a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5z" fill="currentColor"/></svg>',
+    // 유리 폴더: 뒷판(fdB) · CD(fdP) · 반투명한 앞판(fdF). 평소에는 닫혀 있고, 누르는 중·재생 중·선택됨이면 앞판이 앞으로 열리고 CD가 올라온다(theme.css '유리 폴더').
+    folder: '<svg viewBox="0 0 48 48"><path class="fdB" d="M5 12.5A5.5 5.5 0 0 1 10.5 7h8.2c1.7 0 3.3.7 4.5 1.9l1.5 1.5c1 1 2.3 1.6 3.8 1.6h9A5.5 5.5 0 0 1 43 17.5V35.5A5.5 5.5 0 0 1 37.5 41h-27A5.5 5.5 0 0 1 5 35.5z" fill="url(#fdBack)"/><g class="fdP"><g class="fdSpin"><circle cx="25" cy="17.5" r="13" fill="url(#fdDisc)"/><g clip-path="url(#fdClip)"><image class="fdArt" x="12" y="4.5" width="26" height="26" preserveAspectRatio="xMidYMid slice"/></g></g><path d="M25 17.5L29.02 5.14A13 13 0 0 1 33.70 7.84z" fill="#fff" opacity="0.6"/><path d="M25 17.5L12.78 21.95A13 13 0 0 1 12.03 16.59z" fill="#fff" opacity="0.5"/><circle cx="25" cy="17.5" r="12.6" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width=".8"/><circle cx="25" cy="17.5" r="4.6" fill="#fff" fill-opacity=".75"/><circle cx="25" cy="17.5" r="2.1" fill="#6d7688"/></g><path class="fdF" d="M5 21.5C5 18.48 7.47 16 10.5 16L37.5 16C40.52 16 43 18.48 43 21.5L43 35.5C43 38.52 40.52 41 37.5 41L10.5 41C7.47 41 5 38.52 5 35.5Z" fill="url(#fdFront)" stroke="url(#fdEdge)" stroke-width="1"/></svg>',
     zip: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 4v2h2v2h-2v2h2v2h-2v3h2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
     track: `<svg viewBox="0 0 24 24"><path d="${NOTE}" fill="currentColor"/></svg>`,
     // 살짝 통통한 별: 꼭짓점을 둥글게 다듬는다.
@@ -229,6 +381,7 @@
     more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="19" cy="12" r="1.9" fill="currentColor"/></svg>',
     edit: '<svg viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
     plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+
     playlist: '<svg viewBox="0 0 24 24"><path d="M3 6h12M3 11h12M3 16h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M15 12.5 21.5 16 15 19.5z" fill="currentColor"/></svg>',
     check: '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     listAdd: '<svg viewBox="0 0 24 24"><path d="M3 5h11M3 10h11M3 15h6M17.5 11v8M13.5 15h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -568,7 +721,7 @@
     for (const z of r.zips) {
       const li = row({ tile: 'zip', name: z.name, sub: `ZIP · ${fmtSize(z.size)}`, onTap: () => browse(z.path) });
       li.append(starButton({ path: z.path, name: z.name, zip: true, where: pathText(r) }));
-      manageable(li, { kind: 'zip', tile: 'zip', path: z.path, name: z.name, sub: `ZIP · ${fmtSize(z.size)}` });
+      if (!r.zip) manageable(li, { kind: 'zip', tile: 'zip', path: z.path, name: z.name, sub: `ZIP · ${fmtSize(z.size)}` });
       ul.append(li);
     }
     for (const g of r.eggs) {
@@ -602,7 +755,7 @@
   // 읽은 폴더는 앱을 쓰는 동안 기억한다.
   const dirInfo = new Map();
   const playingIn = p => !!(folder && !folder.virtual && (folder.path === p || folder.path.startsWith(p + '/')));
-  // 재생 중: 막대 세 개가 박자를 달리해 차례로 오르내린다(이퀄라이저). 움직임은 CSS가 맡는다.
+  // 재생 중: 막대 세 개가 박자를 달리해 차례로 오르내린다(이퀄라이저). 움직임은 tickDirs가 맡는다.
   const EQ_ICON = '<svg viewBox="0 0 24 24"><rect class="eq1" x="4" y="4" width="4" height="16" rx="1.2"/><rect class="eq2" x="10" y="4" width="4" height="16" rx="1.2"/><rect class="eq3" x="16" y="4" width="4" height="16" rx="1.2"/></svg>';
   const PLAY_ICON = '<svg viewBox="0 0 24 24"><path d="' + PLAY + '" fill="currentColor"/></svg>';
   function markPlayingDirs() {
@@ -610,7 +763,50 @@
       const on = playingIn(li.dataset.dir);
       li.classList.toggle('on', on);
       if (li._child) li._child.classList.toggle('on', on);
+      discArt(li, on && track() ? track().uri : null);
     }
+  }
+  // 재생 중인 폴더의 CD 회전과 이퀄라이저 막대를 1초에 20번만 움직인다.
+  // CSS 애니메이션은 작은 그림 하나 때문에 화면 전체를 1초에 120번 다시 그려서 CPU를 많이 썼다. 안 보이거나 멈추면 쉰다.
+  const DISC_MS = 9000, EQ_MS = 1400;
+  let discAngle = 0, dirTimer = 0, dirTickAt = 0;
+  function tickDirs() {
+    const now = performance.now(), dt = Math.min(200, now - dirTickAt);
+    dirTickAt = now;
+    tickWave(dt); // 배경도 같은 박자로 움직여야 화면을 한 번만 다시 그린다.
+    const list = $('browseList');
+    if (document.hidden || !list.offsetParent) return;
+    const seen = node => { const r = node.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
+    discAngle = (discAngle + dt / DISC_MS * 360) % 360;
+    for (const g of list.querySelectorAll('li.on .fdSpin')) if (seen(g)) g.style.transform = `rotate(${discAngle.toFixed(1)}deg)`;
+    const t = now % EQ_MS / EQ_MS, peak = t < .5 ? t * 4 : 4 - t * 4; // 0 → 2 → 0
+    for (const icon of list.querySelectorAll('.dtIcon.live')) {
+      if (!seen(icon)) continue;
+      icon.querySelectorAll('rect').forEach((r, i) => {
+        const near = Math.max(0, 1 - Math.abs(peak - i));
+        r.style.transform = `scaleY(${(.3 + .7 * near * near * (3 - 2 * near)).toFixed(2)})`;
+      });
+    }
+  }
+  function moveDirs(on) {
+    clearInterval(dirTimer);
+    dirTimer = 0;
+    if (!on || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    dirTickAt = performance.now();
+    dirTimer = setInterval(tickDirs, 50);
+  }
+  // 재생 중인 폴더의 CD에는 지금 트랙의 앨범아트를 입힌다. 없으면 무지갯빛 CD 그대로 둔다('없을 때 그림' 설정은 쓰지 않는다).
+  async function discArt(li, uri) {
+    const tile = li.querySelector('.tile.folder'), img = tile && tile.querySelector('.fdArt');
+    if (!img) return;
+    if (uri) tile.querySelector('.fdSpin').style.transform = `rotate(${discAngle.toFixed(1)}deg)`; // 목록을 다시 그려도 돌던 자리에서 잇는다.
+    if (li._discUri === uri) return;
+    li._discUri = uri;
+    const key = uri + '|';
+    const url = !uri ? null : thumbCache.has(key) ? thumbCache.get(key) : keepThumb(key, await B.getThumb(uri).catch(() => null));
+    if (li._discUri !== uri) return; // 그사이 트랙이 바뀌었다.
+    if (url) img.setAttribute('href', url); else img.removeAttribute('href');
+    tile.classList.toggle('withArt', !!url);
   }
   function paintDirRow(li) {
     const g = li._prog, text = li.querySelector('.text');
@@ -1711,6 +1907,20 @@
     for (const p of list) for (const t of p.tracks) if (t.uri === uri && !t.artist) { t.artist = artist; changed = true; }
     if (changed) save('playlists', list);
   }
+  // 2.5.5에만 있던 '드라이브' 기능으로 넣은 트랙은 이제 열 수 없다. 재생목록과 즐겨찾기에서 한 번 빼고 알린다. 북마크는 메모가 있으니 둔다.
+  function dropDriveTracks() {
+    if (load('driveGone', 0)) return;
+    save('driveGone', 1);
+    const gone = uri => /^content:\/\//.test(uri || '') && !/^content:\/\/(media|com\.android\.(externalstorage|providers\.downloads|providers\.media|mtp)\.documents)\//.test(uri);
+    const list = playlists();
+    let n = 0;
+    for (const p of list) { const keep = p.tracks.filter(t => !gone(t.uri)); n += p.tracks.length - keep.length; p.tracks = keep; }
+    if (n) save('playlists', list);
+    const kept = favs().filter(f => !gone((f.path || '').replace(/^zipfile:/, '')));
+    if (kept.length !== favs().length) save('favorites', kept);
+    localStorage.removeItem('teraTip');
+    if (n) toast(`재생목록에서 드라이브 트랙 ${n}개를 뺐습니다.`);
+  }
   // 재생목록에 넣을 트랙 정보. 북마크가 폴더를 찾을 수 있게 원래 폴더 경로를 dir에 남긴다.
   function snapTrack(t, from) {
     const dir = t.dir || (from && !from.virtual ? from.path : '');
@@ -2080,6 +2290,7 @@
       list.append(b);
     }
     $('itemMenu').hidden = false;
+    list.scrollTop = 0;
   }
 
   // ---- 재생 기록 ----
@@ -2849,10 +3060,13 @@
 
   // ZIP 북마크는 'zip:id'로 저장되어 있어서 실제 위치를 물어봐야 한다.
   async function locateZips(list) {
-    for (const path of new Set(list.map(m => m.folder))) {
+    const todo = [...new Set(list.map(m => m.folder))];
+    for (const path of todo) {
       if (!path.startsWith('zip:') || zipInfo.has(path)) continue;
       const r = await listDir(path).catch(() => null);
-      if (r) zipInfo.set(path, { parent: r.parent == null ? null : plainPath(r.parent), name: r.name });
+      if (!r) continue;
+      zipInfo.set(path, { parent: r.parent == null ? null : plainPath(r.parent), name: r.name });
+      if (r.parent) todo.push(r.parent); // ZIP 안의 ZIP이면 바깥 ZIP의 위치도 알아야 한다.
     }
     hideBusy();
   }
@@ -2860,7 +3074,8 @@
     // 일반 폴더는 그대로, ZIP은 들어 있는 폴더 아래의 경로로 본다.
     const z = zipInfo.get(folderPath);
     if (!folderPath.startsWith('zip:')) return folderPath;
-    return z && z.parent != null ? z.parent + '/' + z.name : null;
+    const parent = z && z.parent != null ? realPath(z.parent) : null;
+    return parent != null ? parent + '/' + z.name : null;
   }
   function inScope(m, base, scope) {
     if (scope === 'all') return true;
@@ -3038,7 +3253,7 @@
     }
     return out;
   }
-  // 마지막 줄이 아닌 줄 끝에 새 문장의 첫 단어 한둘만 매달려 있는지 (예: "갚았다. 그 중")
+  // 마지막 줄이 아닌 줄 끝에 새 문장의 첫 단어 한둘만 매달려 있는지 (예: "끝났다. 다음 날")
   const SENTENCE_END = /[.!?…。」』"'”’)]$/;
   function dangles(ctx, lines) {
     if (lines.length < 2) return false;
@@ -3070,7 +3285,7 @@
       if (w > width) return Infinity;
       const d = (w - target) / target;
       let c = d * d * 100;
-      // 줄 안에서 문장이 끝나고 다음 문장의 첫 단어 한둘만 줄 끝에 매달린 경우 (예: "갚았다. 그 중")
+      // 줄 안에서 문장이 끝나고 다음 문장의 첫 단어 한둘만 줄 끝에 매달린 경우 (예: "끝났다. 다음 날")
       // 줄 길이가 조금 덜 고르더라도 새 문장은 다음 줄에서 시작하게 한다.
       if (j < n) for (let m = j - 2; m >= i; m--) {
         if (!ends(words[m])) continue;
@@ -3382,7 +3597,7 @@
     const S = EXCERPT_FONTS.pretendard, items = [], all = tab.sections.flatMap(s => s.items);
     let y = 0;
     const t = gText(`800 66px ${S}`, guide.title || ' ', GUIDE_IW, 3);
-    items.push({ font: `800 66px ${S}`, a: 1, x: GUIDE_P, y, lines: t, lh: 86 }); y += t.length * 86 + 14;
+    items.push({ font: `800 66px ${S}`, a: 1, x: GUIDE_P, y, lines: t, lh: 86, edit: { key: 'title', label: '제목', text: guide.title } }); y += t.length * 86 + 14;
     const parts = tab.sections.length > 1 ? `${tab.sections.length}부 · ` : '';
     items.push({ font: `400 32px ${S}`, a: 0.55, x: GUIDE_P, y, lines: [`${parts}트랙 ${trackCount(all)}개 · 북마크 ${all.length}개`], lh: 44 }); y += 44 + 40;
     items.push({ rule: true, x: GUIDE_P, y, w: GUIDE_IW, a: 0.18 }); y += 10;
@@ -3400,13 +3615,13 @@
     const tag = `${sec.no ? sec.no + '부 · ' : ''}트랙 ${trackCount(sec.items)}개`;
     items.push({ font: `700 30px ${S}`, a: 0.6, x: GUIDE_P, y, lines: [tag], lh: 40 }); y += 46;
     const lines = gText(`800 46px ${S}`, sec.name, GUIDE_IW, 2);
-    items.push({ font: `800 46px ${S}`, a: 1, x: GUIDE_P, y, lines, lh: 60 }); y += lines.length * 60 + 16;
+    items.push({ font: `800 46px ${S}`, a: 1, x: GUIDE_P, y, lines, lh: 60, edit: { key: sec.key, label: '폴더 이름', text: sec.name } }); y += lines.length * 60 + 16;
     items.push({ rule: true, x: GUIDE_P, y, w: GUIDE_IW, a: 0.12 });
     return { h: y + 10, glue: true, items };
   }
-  function guideTrack(title, first) {
+  function guideTrack(title, first, key) {
     const S = EXCERPT_FONTS.pretendard, lines = gText(`700 38px ${S}`, title, GUIDE_IW, 2), y = first ? 40 : 56;
-    return { h: y + lines.length * 52 + 16, glue: true, items: [{ font: `700 38px ${S}`, a: 0.95, x: GUIDE_P, y, lines, lh: 52 }] };
+    return { h: y + lines.length * 52 + 16, glue: true, items: [{ font: `700 38px ${S}`, a: 0.95, x: GUIDE_P, y, lines, lh: 52, edit: { key, label: '트랙 이름', text: title } }] };
   }
   function guideMark(m, tw) {
     const S = EXCERPT_FONTS.pretendard, memo = (m.memo || '').trim();
@@ -3430,12 +3645,12 @@
     const tw = Math.max(...all.map(m => gctx.measureText(fmt(m.position)).width)) + 36;
     const blocks = [guideHead(tab)];
     for (const sec of tab.sections) {
-      // 폴더가 하나이고 제목이 폴더 이름과 같으면 부 머리를 빼서 같은 이름이 두 번 나오지 않게 한다.
-      const head = !(guide.groups.length === 1 && guide.title.trim() === sec.name);
+      // 폴더가 하나면 제목이 곧 폴더 이름이라 부 머리를 뺀다. 제목을 고쳐도 원래 이름이 아래에 다시 나오지 않는다.
+      const head = guide.groups.length > 1;
       if (head) blocks.push(guideSection(sec));
       let last = null, first = !head;
       for (const m of sec.items) {
-        if (m.title !== last) { blocks.push(guideTrack(m.title, first)); last = m.title; first = false; }
+        if (m.title !== last) { const key = 't:' + sec.key + '/' + m.title; blocks.push(guideTrack(guide.names.get(key) || m.title, first, key)); last = m.title; first = false; }
         blocks.push(guideMark(m, tw));
       }
     }
@@ -3453,7 +3668,7 @@
   // 탭: '전체'(모든 부) + 폴더가 둘 이상이면 '1부'·'2부'…
   function buildGuide() {
     const g = guide.groups, many = g.length > 1;
-    const sections = g.map((x, i) => ({ no: many ? i + 1 : null, name: lastSeg(x.label), items: x.items }));
+    const sections = g.map((x, i) => ({ no: many ? i + 1 : null, key: 's:' + x.path, name: guide.names.get('s:' + x.path) || lastSeg(x.label), items: x.items }));
     guide.tabs = [{ key: 'all', label: '전체', uri: g[0].items[0].uri, sections }];
     if (many) sections.forEach(s => guide.tabs.push({ key: 'p' + s.no, label: `${s.no}부`, uri: s.items[0].uri, sections: [s] }));
     if (!guide.tabs.some(t => t.key === guide.tab)) guide.tab = 'all';
@@ -3469,6 +3684,7 @@
   }
   async function drawGuide(canvas, page) {
     await loadPretendard();
+    if (!guide) return; // 글자를 고치다가 창을 닫은 경우
     const H = Math.max(GUIDE_W, page.height);
     canvas.width = GUIDE_W; canvas.height = H;
     const ctx = canvas.getContext('2d');
@@ -3511,7 +3727,7 @@
   const guideName = p => `북마크_${guide.title.trim() || exportTitle()}_${p.part.label}${p.of > 1 ? `_${p.idx + 1}` : ''}.jpg`.replace(/[\\/:*?"<>|]/g, '_');
   async function redrawGuide() {
     const pages = guide.pages, cur = pages[guide.page], tab = cur.part;
-    $('guideCount').textContent = `${tab.label} · 이미지 ${pages.length}장`;
+    $('guideCount').textContent = `${tab.label} · 이미지 ${pages.length}장 · 이름을 눌러 고치기`;
     // 위쪽 탭: 전체 / 1부 / 2부… 고른 탭이 여러 장이면 그 탭을 '전체 (1/2)'처럼 장마다 나눠 보여 준다.
     const chips = [];
     for (const t of guide.tabs) {
@@ -3556,6 +3772,7 @@
     own.append(input);
     colors.append(own);
     await drawGuide($('guideCanvas'), cur);
+    if (guide && guide.pages[guide.page] === cur) placeGuideEdits(cur);
   }
   $('guideFile').onchange = async () => {
     const file = $('guideFile').files[0];
@@ -3573,7 +3790,7 @@
     const groups = exportGroups(exporting.list);
     // 제목 기본값: 폴더 하나면 그 이름, 여러 폴더면 내보내기 범위 이름. 사용자가 바꿀 수 있다.
     const title = groups.length === 1 ? lastSeg(groups[0].label) : exportTitle() === '전체' ? '북마크 모음' : exportTitle();
-    guide = { groups, title, tab: 'all', page: 0, bg, image: null, arts: new Map() };
+    guide = { groups, title, tab: 'all', page: 0, bg, image: null, arts: new Map(), names: new Map() };
     $('guideTitle').value = title;
     await loadPretendard(); // 줄바꿈을 재기 전에 글꼴이 있어야 한다.
     buildGuide();
@@ -3623,6 +3840,79 @@
     const p = guide.pages[guide.page];
     B.shareFile(guideName(p), 'image/jpeg', { data: guideData($('guideCanvas')) }).catch(() => toast('공유하지 못했습니다.'));
   };
+
+  // ---- 북마크 이미지의 글자 고치기 ----
+  // 미리보기의 제목, 폴더 이름, 트랙 이름을 누르면 그 자리에서 고친다. 고친 이름은 이 이미지에만 쓰고 북마크와 파일은 그대로 둔다.
+  // 미리보기는 폭에 맞춰 줄어들므로 자리는 %, 글자 크기는 cqw(미리보기 폭의 %)로 잡는다. 폰에서는 너무 작아지므로 고칠 때는 15px보다 작게 하지 않는다.
+  let nextEdit = null; // 글자를 고치다가 바로 누른 다른 글자. 다시 그린 뒤 이어서 연다.
+  function placeGuideEdits(page) {
+    const layer = $('guideEdits'), H = Math.max(GUIDE_W, page.height), cqw = px => px / GUIDE_W * 100 + 'cqw';
+    layer.textContent = '';
+    let y = GUIDE_P + Math.max(0, (H - page.height) / 2);
+    for (const b of page.blocks) {
+      for (const it of b.items) {
+        if (!it.edit) continue;
+        const spot = el('button', 'guideEdit');
+        spot.dataset.key = it.edit.key;
+        spot.title = `${it.edit.label} 고치기`;
+        spot.setAttribute('aria-label', `${spot.title}: ${it.edit.text}`);
+        const [, weight, size] = /^(\d+) (\d+)px/.exec(it.font);
+        Object.assign(spot.style, { left: it.x / GUIDE_W * 100 + '%', top: (y + it.y) / H * 100 + '%', width: GUIDE_IW / GUIDE_W * 100 + '%', height: it.lines.length * it.lh / H * 100 + '%' });
+        spot.onclick = () => editGuideText(spot, it.edit, { fontWeight: weight, fontSize: `max(15px, ${cqw(size)})`, lineHeight: String(it.lh / size) });
+        layer.append(spot);
+      }
+      y += b.h;
+    }
+    const next = [...layer.children].find(x => x.dataset.key === nextEdit);
+    nextEdit = null;
+    if (next) next.click();
+  }
+  $('guideEdits').onmousedown = e => {
+    const spot = e.target.closest('.guideEdit'), open = $('guideEdits').querySelector('.guideEditBox');
+    if (!spot) return;
+    e.preventDefault(); // 새로 여는 입력 칸에서 초점을 빼앗지 않게 한다.
+    if (open) { nextEdit = spot.dataset.key; open.blur(); } else spot.click();
+  };
+  // 키보드가 올라와 미리보기가 낮아져도 고치는 칸이 보이게 한다.
+  window.addEventListener('resize', () => { const box = $('guideEdits').querySelector('.guideEditBox'); if (box) box.scrollIntoView({ block: 'nearest' }); });
+  function editGuideText(spot, edit, font) {
+    const box = el('textarea', 'guideEditBox');
+    let done = false;
+    const finish = keep => {
+      if (done) return;
+      done = true;
+      if (!guide) return;
+      const text = box.value.replace(/\s+/g, ' ').trim();
+      if (!keep || text === edit.text.trim()) { placeGuideEdits(guide.pages[guide.page]); return; }
+      if (edit.key === 'title') $('guideTitle').value = guide.title = text;
+      else if (text) guide.names.set(edit.key, text);
+      else guide.names.delete(edit.key); // 비우면 원래 이름으로 돌아간다.
+      buildGuide();
+      redrawGuide();
+    };
+    box.value = edit.text;
+    box.rows = 1;
+    box.enterKeyHint = 'done';
+    box.spellcheck = false;
+    box.setAttribute('aria-label', edit.label);
+    Object.assign(box.style, { left: spot.style.left, top: spot.style.top, width: spot.style.width, minHeight: spot.style.height }, font);
+    box.onkeydown = e => {
+      if (e.isComposing) return; // 한글을 조합하는 중의 Enter
+      if (e.key !== 'Enter' && e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      finish(e.key === 'Enter');
+    };
+    // 폰 키보드는 Enter를 keydown으로 알려 주지 않기도 해서 줄바꿈이 들어가려는 순간에도 끝낸다.
+    box.onbeforeinput = e => { if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); finish(true); } };
+    const grow = () => { box.style.height = 'auto'; box.style.height = box.scrollHeight + 'px'; };
+    box.oninput = grow;
+    box.onblur = () => finish(true);
+    spot.replaceWith(box);
+    grow();
+    box.focus();
+    box.select();
+  }
 
   // ---- 북마크 백업과 들여오기 ----
   async function backupText() {
@@ -3773,7 +4063,7 @@
   // ---- 전체 내보내기와 들여오기 ----
   // 앱 저장소(재생 기록, 북마크, 재생목록, 설정)와 네이티브 이어 듣기 기록(위치, 다 들음, 폴더별 마지막 트랙)을 파일 하나로.
   // 원스토어판에서 Play판으로, 또는 새 폰으로 옮길 때 쓴다.
-  const FULL_SKIP = k => k.startsWith('__'); // 브라우저 미리보기·PWA의 이어 듣기는 exportResume이 따로 담는다.
+  const FULL_SKIP = k => k.startsWith('__') || k === 'waves'; // 브라우저 미리보기·PWA의 이어 듣기는 exportResume이 따로 담는다.
   if (isIOS || B.web) $('btnFullExport').textContent = '전체 내보내기 (파일 앱)';
   $('btnFullExport').onclick = async () => {
     try {
@@ -3924,7 +4214,7 @@
         ul.append(add);
         $('sheetEmpty').hidden = c.tracks.length > 0;
         c.tracks.forEach((t, i) => {
-          const subText = artist => `${artist ? artist + ' · ' : ''}${fmt(t.duration)}`;
+          const subText = artist => [artist, fmt(t.duration)].filter(Boolean).join(' · ');
           const li = trackProg(row({ tile: { text: i + 1, cls: 'num' }, thumb: t.uri, name: L.shownName(t), sub: subText(t.artist), onTap: () => playFrom(c, i) }), t);
           // 폴더에서 넣은 트랙은 아티스트를 모르고 들어온다. 태그를 읽어 채우고 재생목록에도 적어 둔다.
           if (!t.artist) tagsOf(t.uri).then(info => {
@@ -4105,6 +4395,7 @@
     save('bookmarks', all);
     $('dialog').hidden = true;
     if (!$('sheet').hidden) renderSheet();
+    renderDial();
   };
 
   // ---- 설정 ----
@@ -4282,14 +4573,108 @@
   if (prefs.theme === 'cd') { prefs.theme = 'blue'; prefs.artShape = 'lp'; }
   if (prefs.artShape === 'cd') prefs.artShape = 'lp'; // CD 형태는 없앴다
   // ---- 디자인 테마: 기본(네모) / LP(턴테이블). 색상 테마와 따로 고른다. LP는 재생 중에만 돈다. ----
-  const ART_SHAPES = [['square', '기본'], ['lp', 'LP']];
+  const ART_SHAPES = [['square', '기본'], ['lp', 'LP'], ['dial', '다이얼']];
   function setArtShape(wanted) {
     const key = ART_SHAPES.some(s => s[0] === wanted) ? wanted : 'square';
     prefs.artShape = key;
     savePrefs();
     document.documentElement.dataset.art = key;
     for (const b of $('artShapeChips').children) b.classList.toggle('on', b.dataset.shape === key);
+    renderDial();
   }
+  const dialTall = matchMedia('(min-height: 561px)');
+  const dialOn = () => prefs.artShape === 'dial' && dialTall.matches && !$('player').hidden;
+  // 파형은 네이티브가 트랙의 여러 지점에서 소리 크기를 재어 준다. ZIP 트랙과 iOS·웹은 없어서 고른 눈금으로 나온다.
+  function dialWave(t) {
+    const text = dial.waves[t.uri];
+    if (text) return [...text].map(c => parseInt(c, 36) / 35);
+    if (B.scanWave && !dial.asked.has(t.uri)) {
+      dial.asked.add(t.uri);
+      B.scanWave(t.uri, DIAL_POINTS).then(r => {
+        if (!r || !r.levels) { dial.asked.delete(t.uri); return; } // 재는 사이에 다른 트랙으로 넘어갔다.
+        dial.waves[t.uri] = r.levels.map(v => Math.round(v * 35).toString(36)).join('');
+        const keys = Object.keys(dial.waves);
+        for (const k of keys.slice(0, Math.max(0, keys.length - DIAL_KEEP))) delete dial.waves[k];
+        try { save('waves', dial.waves); } catch (e) { /* 저장 공간이 모자라면 이번에만 쓴다 */ }
+        dial.drawn = '';
+        renderDial();
+      }, () => {});
+    }
+    return null;
+  }
+  function dialMarks(t) {
+    const raw = localStorage.getItem('bookmarks');
+    if (raw !== dial.raw || t.uri !== dial.uri) {
+      dial.raw = raw; dial.uri = t.uri;
+      dial.marks = folderMarks().filter(m => trackIndexOf(m) === index);
+    }
+    return dial.marks;
+  }
+  function renderDial() {
+    const t = track();
+    if (!t || !dialOn()) return;
+    if (!dial.knob) {
+      dial.knob = true;
+      const css = getComputedStyle($('player')), root = document.documentElement;
+      dial.ink = css.getPropertyValue('--ink'); dial.bg = css.getPropertyValue('--dialBg');
+      window.Dial.knob($('dialKnob'), root.classList.contains('light'), { pink: [236, 130, 176], blue: [96, 160, 226] }[root.dataset.theme]);
+    }
+    const held = dial.held !== null, f = held ? dial.held : duration ? position / duration : 0, now = f * duration;
+    const list = dialMarks(t), total = folderTotal();
+    $('dialFolder').textContent = folder.name;
+    const all = dial.heldAll, to = all === null ? null : locate(all * total); // 폴더 막대를 끄는 중이면 옮겨 갈 트랙과 폴더 시간을 보여 준다
+    $('dialNo').textContent = `${(to ? to.index : index) + 1} / ${folder.tracks.length}`;
+    if (to) { $('trackTitle').textContent = folder.tracks[to.index].title; $('timeCur').textContent = fmt(all * total); $('timeDur').textContent = fmt(total); }
+    const past = prefs.hideArt ? null : list.filter(m => m.memo && m.position <= now + 300).pop(), q = $('dialQuote');
+    q.hidden = !past;
+    if (past) {
+      q.firstChild.textContent = past.memo; q.lastChild.textContent = '북마크 ' + fmt(past.position);
+      q.classList.toggle('fresh', now - past.position < 20000);
+    }
+    const wave = dialWave(t), o = { f, folder: all !== null ? all : total ? folderPos() / total : null, grab: all !== null, wave, marks: duration ? list.map(m => m.position / duration) : [], acc: dial.acc, ink: dial.ink, bg: dial.bg };
+    const key = [t.uri, f.toFixed(4), o.folder === null ? '' : o.folder.toFixed(4), o.grab, !!wave, o.marks.join(), o.acc, o.ink, $('dialRing').clientWidth].join('|');
+    if (key === dial.drawn) return;
+    dial.drawn = key;
+    window.Dial.ring($('dialRing'), o);
+  }
+  // 파형을 끌면 트랙 안에서, 맨 바깥 줄을 끌면 폴더 전체에서 이동한다. 가운데 손잡이 면은 원래대로 넘기기·닫기 동작을 받는다.
+  (function dialDrag() {
+    const box = $('dial'); let id = null, all = false;
+    const move = e => {
+      const was = all ? dial.heldAll : dial.held;
+      let f = window.Dial.hit(box, e).f;
+      if (was !== null && Math.abs(f - was) > .5) f = was > .5 ? 1 : 0; // 아래쪽 빈 곳을 지나 반대쪽 끝으로 튀지 않게
+      if (all) dial.heldAll = f; else { dial.held = f; $('timeCur').textContent = fmt(f * duration); }
+      renderDial();
+    };
+    box.addEventListener('pointerdown', e => {
+      const h = window.Dial.hit(box, e);
+      if (id !== null || e.button > 0 || !h.inside || h.dist < .325 || h.dist > .56) return;
+      all = h.dist > .435;
+      if (!(all ? folderTotal() : duration)) return;
+      e.stopPropagation();
+      id = e.pointerId; dragging = true;
+      try { box.setPointerCapture(id); } catch { /* 이미 끝난 터치 */ }
+      move(e);
+    });
+    box.addEventListener('pointermove', e => { if (e.pointerId === id) move(e); });
+    const end = (e, go) => {
+      if (e.pointerId !== id) return;
+      id = null; dragging = false;
+      if (all) {
+        const p = locate(dial.heldAll * folderTotal());
+        dial.heldAll = null;
+        if (go && p.index !== index) B.skipTo(p.index, p.position);
+        else { $('trackTitle').textContent = track().title; if (go) { position = p.position; B.seekTo(position); } }
+      } else if (go) { position = dial.held * duration; B.seekTo(position); }
+      dial.held = null;
+      renderProgress();
+    };
+    box.addEventListener('pointerup', e => end(e, true));
+    box.addEventListener('pointercancel', e => end(e, false));
+    $('dialQuote').onclick = () => $('btnMarks').click();
+    window.addEventListener('resize', renderDial);
+  })();
   for (const [key, name] of ART_SHAPES) {
     const b = el('button', 'chip', name);
     b.dataset.shape = key;
@@ -4350,6 +4735,7 @@
     document.documentElement.dataset.theme = key;
     document.documentElement.classList.toggle('light', !theme.dark);
     B.setTheme(!!theme.dark, theme.bg).catch(() => {});
+    dial.knob = false; setDialColor();
     syncWidget();
     for (const b of $('themeChips').children) b.classList.toggle('on', b.dataset.theme === key);
   }
@@ -4849,6 +5235,7 @@
     renderSleepLabel();
     index = s.index; position = s.position; playing = s.playing;
     document.documentElement.classList.toggle('isPlaying', !!playing); // CD 형태: 재생 중에만 돈다.
+    if (!!playing !== !!dirTimer) moveDirs(playing);
     if (s.speed && roundSpeed(s.speed) !== speed) {
       speed = roundSpeed(s.speed);
       $('btnSpeed').textContent = speedText(speed);
@@ -4919,6 +5306,7 @@
   async function openLast() {
     $('access').hidden = true;
     migrateZipUris();
+    dropDriveTracks();
     B.requestNotifications().catch(() => {});
     const native = await B.getResume('', []).catch(() => ({}));
     const last = native.lastFolder || load('lastFolder', null);

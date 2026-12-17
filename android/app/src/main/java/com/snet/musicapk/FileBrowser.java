@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONException;
 
 /** 저장소를 탐색기처럼 읽는다. ZIP은 폴더처럼 들어갈 수 있게 같은 형태로 돌려준다. */
@@ -84,6 +85,12 @@ final class FileBrowser {
     }
 
     static JSObject list(Context context, String path, Runnable onExtract) throws IOException, JSONException {
+        if (path != null && path.startsWith(ZipLibrary.PATH_PREFIX)) {
+            return zipPage(context, ZipLibrary.load(context, path));
+        }
+        if (ZipLibrary.outerOf(path) != null) {
+            return zipPage(context, ZipLibrary.open(context, ZipLibrary.inner(context, path), onExtract));
+        }
         if (BuildConfig.STORE) {
             return TreeBrowser.list(context, path, onExtract);
         }
@@ -94,9 +101,6 @@ final class FileBrowser {
         if (path == null || path.isEmpty()) {
             return roots.size() > 1 ? listRoots(roots) : listDir(context, roots, roots.get(0)[1]);
         }
-        if (path.startsWith(ZipLibrary.PATH_PREFIX)) {
-            return listZip(context, roots, ZipLibrary.load(context, path));
-        }
         File file = new File(path);
         if (file.isFile() && ZipLibrary.isZip(file.getName())) {
             return listZip(context, roots, ZipLibrary.open(context, ZipLibrary.Source.of(file), onExtract));
@@ -105,6 +109,24 @@ final class FileBrowser {
             throw new IOException("폴더를 찾을 수 없습니다.");
         }
         return listDir(context, roots, path);
+    }
+
+    /** ZIP 안의 ZIP은 바깥 ZIP이 윗폴더다. */
+    private static JSObject zipPage(Context context, JSObject zip) throws JSONException {
+        String outer = ZipLibrary.outerOf(zip.getString("source"));
+        if (outer == null) {
+            return BuildConfig.STORE ? TreeBrowser.listZip(zip) : listZip(context, roots(context), zip);
+        }
+        List<String[]> crumbs = new ArrayList<>();
+        try {
+            JSONArray up = zipPage(context, ZipLibrary.load(context, outer)).getJSONArray("crumbs");
+            for (int i = 0; i < up.length(); i++) {
+                crumbs.add(new String[] { up.getJSONObject(i).getString("name"), up.getJSONObject(i).getString("path") });
+            }
+        } catch (IOException e) {
+            outer = null; // 바깥 ZIP의 목록이 지워졌다.
+        }
+        return zipListing(zip, outer, crumbs);
     }
 
     private static JSObject listRoots(List<String[]> roots) throws JSONException {
@@ -146,6 +168,7 @@ final class FileBrowser {
         JSObject out = empty(zip.getString("path"), zip.getString("name"));
         out.put("zip", true);
         out.put("tracks", zip.getJSONArray("tracks"));
+        out.put("zips", zip.getJSONArray("zips"));
         out.put("crumbs", crumbsJson(crumbs));
         if (parent != null) {
             out.put("parent", parent);

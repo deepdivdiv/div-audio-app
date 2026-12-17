@@ -29,6 +29,8 @@
         grantWrite: uri => native.grantWrite({ uri }),
         // 앨범아트 숨기기의 음표 물결: 트랙 구간(ms)의 비트 시각. iOS는 없으면 화면이 일정한 박자로 대신한다.
         scanBeats: (uri, from, to) => native.scanBeats({ uri, from, to }),
+        // 다이얼 테마의 파형: 고른 간격의 지점마다 잰 소리 크기(0~1)
+        scanWave: (uri, points) => native.scanWave({ uri, points }),
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),
@@ -205,6 +207,8 @@
       delete r.f[folder];
       localStorage.setItem('__mockResume', JSON.stringify(r));
     },
+    // 브라우저 미리보기: 대사와 침묵이 섞인 가짜 파형
+    scanWave: async (uri, n) => { let s = [...uri].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 2147483647, 7); const r = () => (s = s * 16807 % 2147483647) / 2147483647, v = []; while (v.length < n) { const len = 3 + Math.floor(r() * 9), a = .4 + r() * .6; for (let i = 0; i < len; i++) v.push(a * (.4 + r() * .6)); for (let i = Math.floor(r() * 4); i-- > 0;) v.push(r() * .06); } return { levels: v.slice(0, n) }; },
     // 브라우저 미리보기: 120BPM 둠-칫 박자(센 박 + 약한 뒷박)
     scanBeats: async (uri, from, to) => { const times = [], power = []; for (let t = Math.ceil(from / 250) * 250; t <= to; t += 250) { const k = (t / 250) % 4; if (k === 1) continue; times.push(t); power.push(k === 0 ? 1 : k === 2 ? .55 : .4); } return { from, to, times, power }; },
     exportResume: async () => { const r = R(); return { p: r.p, d: Object.keys(r.d || {}), f: r.f, last: r.last }; },

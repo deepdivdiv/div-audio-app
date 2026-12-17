@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.UriPermission;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -81,6 +82,8 @@ public class MusicPlayerPlugin extends Plugin {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService thumbs = Executors.newFixedThreadPool(2);
     private final ExecutorService beats = Executors.newSingleThreadExecutor();
+    private final ExecutorService waves = Executors.newSingleThreadExecutor();
+    private volatile String waveUri; // 마지막으로 파형을 물은 트랙. 바뀌면 재던 것을 그만둔다.
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
 
@@ -109,6 +112,7 @@ public class MusicPlayerPlugin extends Plugin {
 
     @Override
     public void load() {
+        dropDriveAccess();
         SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
         controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
         controllerFuture.addListener(
@@ -130,10 +134,27 @@ public class MusicPlayerPlugin extends Plugin {
         main.removeCallbacks(ticker);
         thumbs.shutdownNow();
         beats.shutdownNow();
+        waveUri = null;
+        waves.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
         }
         controller = null;
+    }
+
+    /** 2.5.5에만 있던 '드라이브' 기능이 받아 둔 파일 읽기 권한과 목록을 돌려준다. 연결한 폴더(tree)의 권한은 그대로 둔다. */
+    private void dropDriveAccess() {
+        for (UriPermission p : getContext().getContentResolver().getPersistedUriPermissions()) {
+            if (!DocumentsContract.isTreeUri(p.getUri())) {
+                int flags = (p.isReadPermission() ? Intent.FLAG_GRANT_READ_URI_PERMISSION : 0) | (p.isWritePermission() ? Intent.FLAG_GRANT_WRITE_URI_PERMISSION : 0);
+                try {
+                    getContext().getContentResolver().releasePersistableUriPermission(p.getUri(), flags);
+                } catch (SecurityException ignored) {
+                    // 이미 돌려준 권한이다.
+                }
+            }
+        }
+        getContext().deleteSharedPreferences("cloud");
     }
 
     private void withController(PluginCall call, Consumer<MediaController> action) {
@@ -510,6 +531,31 @@ public class MusicPlayerPlugin extends Plugin {
         });
     }
 
+    /** 다이얼 테마의 파형: 트랙을 points개 지점으로 나눠 잰 소리 크기(0~1). 재는 사이 다른 트랙을 물으면 levels 없이 답한다. */
+    @PluginMethod
+    public void scanWave(PluginCall call) {
+        String uriText = call.getString("uri");
+        int points = Math.max(20, Math.min(400, call.getInt("points", 150)));
+        if (uriText == null) { call.reject("uri"); return; }
+        Uri uri = Uri.parse(uriText);
+        if (ZipLibrary.ENTRY_SCHEME.equals(uri.getScheme())) { call.reject("unsupported"); return; }
+        waveUri = uriText;
+        waves.execute(() -> {
+            try {
+                double[] levels = WaveScanner.scan(getContext(), uri, points, () -> !uriText.equals(waveUri));
+                JSObject result = new JSObject();
+                if (levels != null) {
+                    JSArray list = new JSArray();
+                    for (double v : levels) list.put((Object) (Math.round(v * 100) / 100.0));
+                    result.put("levels", list);
+                }
+                call.resolve(result);
+            } catch (Exception e) {
+                call.reject("scan");
+            }
+        });
+    }
+
     /**
      * 리스트용 작은 앨범아트. 한 번 만든 결과는 저장해 둔다.
      * 앨범아트가 없다는 결과는 그때의 파일 크기와 함께 저장하고, 파일 크기가 바뀌면 다시 읽는다.
@@ -567,7 +613,8 @@ public class MusicPlayerPlugin extends Plugin {
             if ("file".equals(uri.getScheme())) return new File(uri.getPath()).length();
             if (!"content".equals(uri.getScheme())) return -1;
             try (Cursor c = getContext().getContentResolver().query(uri, new String[] { OpenableColumns.SIZE }, null, null, null)) {
-                if (c != null && c.moveToFirst() && !c.isNull(0)) return c.getLong(0);
+                int at = c != null && c.moveToFirst() ? c.getColumnIndex(OpenableColumns.SIZE) : -1;
+                if (at >= 0 && !c.isNull(at)) return c.getLong(at);
             }
         } catch (Exception ignored) {
             // 크기를 모르면 -1로 둔다.

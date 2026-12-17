@@ -10,8 +10,10 @@ import java.io.BufferedInputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
@@ -42,6 +44,10 @@ final class ZipLibrary {
 
     static final String PATH_PREFIX = "zip:";
     static final String ENTRY_SCHEME = "zipentry";
+    /** ZIP 안에 든 ZIP. zipin:{바깥 ZIP의 id}/{안쪽 ZIP의 순번} */
+    static final String INNER_PREFIX = "zipin:";
+    /** 안쪽 ZIP을 풀어 두는 캐시의 한도. 넘으면 오래 안 쓴 것부터 지우고, 다시 열 때 또 푼다. */
+    private static final long INNER_LIMIT = 3L * 1024 * 1024 * 1024;
     private static final String META = "meta.json";
     private static final int MAX_HEAD = 16 * 1024 * 1024;
 
@@ -140,8 +146,12 @@ final class ZipLibrary {
         if (metaFile.exists()) {
             JSONObject meta = readMeta(metaFile);
             if (isIndexed(meta)) {
-                if (!zip.ref.equals(meta.optString("source"))) {
+                boolean moved = !zip.ref.equals(meta.optString("source"));
+                if (moved) {
                     meta.put("source", zip.ref); // 파일을 옮겨도 계속 재생되게 한다.
+                }
+                boolean added = !meta.has("zips") && addInner(context, zip, meta);
+                if (moved || added) {
                     Files.write(metaFile.toPath(), meta.toString().getBytes(StandardCharsets.UTF_8));
                 }
                 return load(context, PATH_PREFIX + id);
@@ -149,12 +159,14 @@ final class ZipLibrary {
         }
         onSlowOpen.run();
         List<Entry> entries;
+        JSONArray inner;
         try (ZipReader reader = reader(context, zip.ref)) {
             entries = scan(reader);
+            inner = scanInner(reader);
         } catch (ZipException e) {
             throw new IOException("손상된 ZIP이거나 지원하지 않는 형식입니다.");
         }
-        if (entries.isEmpty()) {
+        if (entries.isEmpty() && inner.length() == 0) {
             throw new IOException("ZIP 안에 재생할 수 있는 파일이 없습니다.");
         }
         JSONArray tracks = new JSONArray();
@@ -168,7 +180,8 @@ final class ZipLibrary {
         JSONObject meta = new JSONObject()
             .put("name", zip.name.replaceFirst("(?i)\\.zip$", ""))
             .put("source", zip.ref)
-            .put("tracks", tracks);
+            .put("tracks", tracks)
+            .put("zips", inner);
         deleteRecursively(dir); // 예전 버전이 풀어 둔 사본이 있으면 공간을 돌려준다.
         if (!dir.mkdirs()) {
             throw new IOException("저장 공간을 만들 수 없습니다.");
@@ -177,8 +190,138 @@ final class ZipLibrary {
         return load(context, PATH_PREFIX + id);
     }
 
+    // ---- ZIP 안의 ZIP ----
+
+    /** 안에 든 ZIP의 목록. 이름순이다. */
+    private static JSONArray scanInner(ZipReader reader) throws JSONException {
+        List<ZipReader.Item> found = new ArrayList<>();
+        for (ZipReader.Item item : reader.items()) {
+            String name = baseName(item.name);
+            if (!item.directory && isZip(name) && !name.startsWith("._") && !item.name.startsWith("__MACOSX/")) {
+                found.add(item);
+            }
+        }
+        Comparator<String> order = MusicPlayerPlugin.naturalOrder();
+        found.sort((a, b) -> order.compare(a.name, b.name));
+        JSONArray out = new JSONArray();
+        for (ZipReader.Item item : found) {
+            out.put(new JSONObject().put("name", baseName(item.name)).put("index", item.index).put("size", item.size));
+        }
+        return out;
+    }
+
+    private static String baseName(String name) {
+        String path = name.replace('\\', '/');
+        return path.substring(path.lastIndexOf('/') + 1);
+    }
+
+    /** 예전 버전이 만든 목록에는 안쪽 ZIP이 없다. 목차만 다시 읽어 더한다. 못 읽으면 다음에 다시 해 본다. */
+    private static boolean addInner(Context context, Source zip, JSONObject meta) throws JSONException {
+        try (ZipReader reader = reader(context, zip.ref)) {
+            meta.put("zips", scanInner(reader));
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** 안쪽 ZIP이 들어 있는 바깥 ZIP의 경로(zip:id). 안쪽 ZIP이 아니면 null */
+    static String outerOf(String ref) {
+        return ref != null && ref.matches(INNER_PREFIX + "[0-9a-f]+/\\d+") ? PATH_PREFIX + ref.substring(INNER_PREFIX.length(), ref.indexOf('/')) : null;
+    }
+
+    private static int innerIndex(String ref) {
+        return Integer.parseInt(ref.substring(ref.indexOf('/') + 1));
+    }
+
+    private static JSONObject outerMeta(Context context, String ref) throws IOException, JSONException {
+        File dir = dirFor(context, outerOf(ref));
+        if (dir == null || !new File(dir, META).exists()) {
+            throw new IOException("바깥 ZIP을 찾을 수 없습니다. 바깥 ZIP을 먼저 열어 주세요.");
+        }
+        return readMeta(new File(dir, META));
+    }
+
+    static Source inner(Context context, String ref) throws IOException, JSONException {
+        JSONArray zips = outerMeta(context, ref).optJSONArray("zips");
+        for (int i = 0; zips != null && i < zips.length(); i++) {
+            JSONObject z = zips.getJSONObject(i);
+            if (z.getInt("index") == innerIndex(ref)) {
+                return new Source(z.getString("name"), z.getLong("size"), ref);
+            }
+        }
+        throw new IOException("ZIP 안에서 파일을 찾을 수 없습니다.");
+    }
+
+    /** 안쪽 ZIP은 압축돼 있어 가운데부터 읽을 수 없다. 캐시에 한 번 풀어 두고 쓴다. 여러 곳에서 동시에 열어도 한 번만 푼다. */
+    private static File innerFile(Context context, String ref) throws IOException {
+        File dir = new File(context.getCacheDir(), "zips");
+        File file = new File(dir, ref.substring(INNER_PREFIX.length()).replace('/', '-') + ".zip");
+        synchronized (INNER_LOCK) {
+            if (file.exists()) {
+                file.setLastModified(System.currentTimeMillis());
+                return file;
+            }
+            String outer;
+            try {
+                outer = outerMeta(context, ref).getString("source");
+            } catch (JSONException e) {
+                throw new IOException("바깥 ZIP을 찾을 수 없습니다.");
+            }
+            dir.mkdirs();
+            File part = new File(dir, file.getName() + ".part");
+            try (ZipReader reader = reader(context, outer)) {
+                ZipReader.Item item = reader.item(innerIndex(ref));
+                if (item.encrypted) {
+                    throw new IOException("암호가 걸린 ZIP은 열 수 없습니다.");
+                }
+                makeRoom(dir, item.size);
+                try (InputStream in = reader.open(item, 0); OutputStream out = new FileOutputStream(part)) {
+                    byte[] buffer = new byte[256 * 1024];
+                    for (int n; (n = in.read(buffer)) >= 0; ) {
+                        out.write(buffer, 0, n);
+                    }
+                }
+                if (part.length() != item.size || !part.renameTo(file)) {
+                    throw new IOException("ZIP 안의 ZIP을 풀지 못했습니다.");
+                }
+            } finally {
+                part.delete();
+            }
+            return file;
+        }
+    }
+
+    private static final Object INNER_LOCK = new Object();
+
+    private static void makeRoom(File dir, long size) throws IOException {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            Arrays.sort(files, Comparator.comparingLong(File::lastModified));
+            long total = size;
+            for (File f : files) {
+                total += f.length();
+            }
+            for (File f : files) {
+                if (total <= INNER_LIMIT && dir.getUsableSpace() > size + SPARE) {
+                    break;
+                }
+                total -= f.length();
+                f.delete();
+            }
+        }
+        if (dir.getUsableSpace() < size + SPARE) {
+            throw new IOException("저장 공간이 부족해 ZIP 안의 ZIP을 풀 수 없습니다.");
+        }
+    }
+
+    private static final long SPARE = 200L * 1024 * 1024;
+
     /** 스토어 버전은 경로 없이 파일 설명자로만 ZIP을 읽을 수 있다. */
     private static ZipReader reader(Context context, String ref) throws IOException {
+        if (outerOf(ref) != null) {
+            return ZipReader.open(innerFile(context, ref));
+        }
         if (!ref.startsWith("content:")) {
             return ZipReader.open(new File(ref));
         }
@@ -200,7 +343,7 @@ final class ZipLibrary {
 
     private static boolean isIndexed(JSONObject meta) throws JSONException {
         JSONArray tracks = meta.getJSONArray("tracks");
-        return tracks.length() > 0 && tracks.getJSONObject(0).has("index");
+        return tracks.length() > 0 ? tracks.getJSONObject(0).has("index") : meta.has("zips");
     }
 
     private static JSONObject readMeta(File metaFile) throws IOException, JSONException {
@@ -304,7 +447,7 @@ final class ZipLibrary {
         return read + got == size ? out : Arrays.copyOf(out, read + got);
     }
 
-    /** zipentry 주소의 곡이 들어 있는 ZIP 경로와 곡 제목. */
+    /** zipentry 주소의 곡이 들어 있는 ZIP 경로와 곡 제목. ZIP 안의 ZIP이면 맨 바깥 ZIP의 경로이고, 제목 앞에 안쪽 ZIP 이름이 붙는다. */
     static String[] describe(Context context, Uri uri) throws IOException, JSONException {
         File dir = dirFor(context, PATH_PREFIX + uri.getHost());
         if (dir == null) {
@@ -315,7 +458,13 @@ final class ZipLibrary {
         for (int i = 0; i < tracks.length(); i++) {
             JSONObject t = tracks.getJSONObject(i);
             if (t.getString("file").equals(uri.getLastPathSegment())) {
-                return new String[] { meta.getString("source"), t.getString("title") };
+                String source = meta.getString("source"), title = t.getString("title");
+                while (outerOf(source) != null) {
+                    title = meta.getString("name") + " › " + title;
+                    meta = outerMeta(context, source);
+                    source = meta.getString("source");
+                }
+                return new String[] { source, title };
             }
         }
         throw new IOException("ZIP 안에서 파일을 찾을 수 없습니다.");
@@ -387,10 +536,18 @@ final class ZipLibrary {
             track.put("duration", t.getLong("duration"));
             tracks.put(track);
         }
+        JSONArray inner = meta.optJSONArray("zips");
+        JSArray zips = new JSArray();
+        for (int i = 0; inner != null && i < inner.length(); i++) {
+            JSONObject z = inner.getJSONObject(i);
+            zips.put(new JSObject().put("name", z.getString("name")).put("size", z.getLong("size"))
+                .put("path", INNER_PREFIX + dir.getName() + "/" + z.getInt("index")));
+        }
         JSObject folder = new JSObject();
         folder.put("path", path);
         folder.put("name", meta.getString("name"));
         folder.put("tracks", tracks);
+        folder.put("zips", zips);
         if (meta.has("source")) {
             folder.put("source", meta.getString("source"));
         }
