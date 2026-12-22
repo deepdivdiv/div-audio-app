@@ -211,7 +211,27 @@ public class MusicPlayerPlugin extends Plugin {
         result.put("store", BuildConfig.STORE);
         result.put("version", BuildConfig.VERSION_NAME);
         result.put("restored", MainActivity.restored);
+        result.put("eink", isEink());
         call.resolve(result);
+    }
+
+    /** 전자잉크 기기인지 제조사와 모델 이름으로 짐작한다. 안드로이드에는 화면 종류를 알려 주는 표준 방법이 없다. 틀리면 설정에서 끄고 켠다. */
+    private static boolean isEink() {
+        String id = (Build.MANUFACTURER + " " + Build.BRAND + " " + Build.MODEL).toLowerCase(java.util.Locale.ROOT);
+        for (String name : new String[] { "onyx", "boox", "boyue", "likebook", "meebook", "bigme", "hanvon", "ireader", "hyread",
+            "crema", "ridibooks", "pocketbook", "supernote", "ratta", "viwoods", "dasung", "moaan", "inkpalm" }) {
+            if (id.contains(name)) return true;
+        }
+        return false;
+    }
+
+    /** 다른 앱의 화면(폴더 고르기, 파일 고르기, 설정)을 연다. 이북리더기처럼 그 화면을 뺀 기기에서는 앱이 꺼지지 않게 이유를 알린다. */
+    private void openScreen(PluginCall call, Intent intent, String callback) {
+        try {
+            startActivityForResult(call, intent, callback);
+        } catch (android.content.ActivityNotFoundException e) {
+            call.reject("이 기기에는 파일이나 폴더를 고르는 화면이 없습니다. 기기의 '파일'(Files) 앱이 꺼져 있다면 켠 뒤 다시 해 주세요.");
+        }
     }
 
     @PluginMethod
@@ -243,7 +263,7 @@ public class MusicPlayerPlugin extends Plugin {
                 .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                     | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-            startActivityForResult(call, picker, "folderPicked");
+            openScreen(call, picker, "folderPicked");
         } else if (hasFileAccess()) {
             resolveAccess(call);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -251,7 +271,7 @@ public class MusicPlayerPlugin extends Plugin {
                 Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.parse("package:" + getContext().getPackageName())
             );
-            startActivityForResult(call, intent, "accessResult");
+            openScreen(call, intent, "accessResult");
         } else {
             requestPermissionForAlias("storage", call, "accessCallback");
         }
@@ -292,7 +312,7 @@ public class MusicPlayerPlugin extends Plugin {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         call.getData().put("tree", tree.toString());
-        startActivityForResult(call, picker, "writePicked");
+        openScreen(call, picker, "writePicked");
     }
 
     @ActivityCallback
@@ -940,7 +960,7 @@ public class MusicPlayerPlugin extends Plugin {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType("*/*")
             .putExtra(Intent.EXTRA_MIME_TYPES, new String[] { "text/plain", "application/json", "application/octet-stream" });
-        startActivityForResult(call, intent, "textPicked");
+        openScreen(call, intent, "textPicked");
     }
 
     @ActivityCallback

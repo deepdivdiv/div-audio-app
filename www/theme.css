@@ -43,7 +43,7 @@
 }
 :root:not(.light)[data-art=lp] .thumb { background: radial-gradient(circle closest-side, #26262b 0 92.5%, #34353b calc(92.5% + 1px) 94%, #2a2a30 calc(94% + 1px) 98.6%, #3c3d44 calc(98.6% + 1px)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), var(--lpShadow); }
 :root[data-art=lp] .thumb::before {
-  content: ""; position: absolute; inset: 4%; border-radius: 50%; pointer-events: none;
+  content: ""; position: absolute; top: 4%; right: 4%; bottom: 4%; left: 4%; border-radius: 50%; pointer-events: none;
   background:
     /* 앨범아트가 없을 때의 기본 라벨 */
     radial-gradient(circle closest-side, #3fa2b6 0 38%, transparent calc(38% + 1px)),
@@ -60,7 +60,7 @@
 }
 :root[data-art=lp] .thumb img {
   /* 픽처 디스크: 앨범아트가 레코드 전체(92%)에 인쇄된 것처럼 크게 보인다. 아트가 없으면 아래 ::before 검은 바이닐이 보인다. */
-  inset: auto; left: 4%; top: 4%; width: 92%; height: 92%; border-radius: 50%; z-index: 1; will-change: transform; backface-visibility: hidden;
+  top: auto; right: auto; bottom: auto; left: auto; left: 4%; top: 4%; width: 92%; height: 92%; border-radius: 50%; z-index: 1; will-change: transform; backface-visibility: hidden;
   -webkit-mask-image: radial-gradient(circle closest-side, #000 calc(100% - 1.5px), transparent 100%); mask-image: radial-gradient(circle closest-side, #000 calc(100% - 1.5px), transparent 100%);
   animation: discSpin 9s linear infinite paused; /* 눈이 어지럽지 않게 실제 LP보다 느리게 */
 }
@@ -68,7 +68,7 @@
 :root[data-art=lp] .thumb > svg { display: none; }
 /* 앨범아트 위에는 옅은 반사광, 바깥 테두리, 스핀들, 아주 옅은 소리골·링을 얹는다. 돌지 않으므로 반사광이 제자리에 머문다. */
 :root[data-art=lp] .thumb::after {
-  content: ""; position: absolute; inset: 4%; border-radius: 50%; pointer-events: none; z-index: 2;
+  content: ""; position: absolute; top: 4%; right: 4%; bottom: 4%; left: 4%; border-radius: 50%; pointer-events: none; z-index: 2;
   background:
     /* 가운데 핀과 그 그림자(광택 없음) */
     radial-gradient(circle closest-side, var(--pin) 0, var(--pin) 2.4%, var(--pinEdge) 3.9%, rgba(0,0,0,.5) calc(3.9% + .6px), transparent calc(3.9% + 1.4px)),
@@ -99,8 +99,8 @@
 :root[data-art=lp].isPlaying #grooves { animation-play-state: running; }
 @media (prefers-reduced-motion: reduce) { #grooves { animation: none !important; } }
 /* 기본(네모) 디자인: 인쇄된 재킷처럼 고운 입자, 왼쪽 위의 빛과 오른쪽 아래의 그늘, 얇은 모서리 빛. 표지를 가리는 설정(hideArt)일 때는 쓰지 않는다. */
-:root:not([data-art=lp]):not(.hideArt) .thumb:has(> img:not([hidden]))::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+:root:not([data-art=lp]):not(.hideArt) .thumb.hasArt::after {
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; pointer-events: none;
   background:
     url(noise.png) 0 0 / 128px,
     radial-gradient(90% 80% at 14% 6%, rgba(255,255,255,.2), rgba(255,255,255,.04) 45%, transparent 65%),
@@ -121,14 +121,14 @@
   --tw-hi: #fbfbfc; --tw-mid: #e2e4e7; --tw-lo: #a9adb3; --tw-side: #666a71;
 }
 /* 톤암: 틀과 같은 칸에 겹쳐 둔다. 재생 중이면 레코드 위, 멈추면 옆으로 비켜 있다. */
-:root[data-art=lp] .tonearm { display: block; grid-area: 1 / 1; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); z-index: 3; pointer-events: none; overflow: visible; }
+:root[data-art=lp] .tonearm { display: block; grid-area: 1 / 1; width: var(--artSize, min(100cqw, 100cqh)); height: var(--artSize, min(100cqw, 100cqh)); z-index: 3; pointer-events: none; overflow: visible; }
 :root[data-art=lp] .armSwing { transform-box: view-box; transform-origin: 90px 11px; transform: rotate(-18deg); transition: transform .9s cubic-bezier(.4,0,.2,1); }
 :root[data-art=lp].isPlaying .armSwing { transform: rotate(0deg); }
 @media (prefers-reduced-motion: reduce) { :root[data-art=lp] .thumb img { animation: none; } :root[data-art=lp] .armSwing { transition: none; } }
 
 /* 유리 효과: 화면 전체에 뒤의 색 번짐이 비친다. 배경을 움직이면 매번 다시 흐리게 그려야 해서 멈춰 둔다.
    고른 색이 앨범마다 달라 보이지 않도록 블랙에서만 앨범아트를 배경으로 쓴다. */
-#bg::before { content: ""; position: absolute; inset: 0; background: var(--orbs); transform: var(--drift, scale(1.35, 1.22)); will-change: transform; }
+#bg::before { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--orbs); transform: var(--drift, scale(1.35, 1.22)); will-change: transform; }
 #bg img { filter: blur(44px) brightness(.6) saturate(1.3); } /* 밝은 앨범아트 위에서도 흰 글자가 읽히도록 어둡게 깐다. */
 /* 블랙 테마: 앨범아트가 있으면 흐리고 어둡게 한 아트를 깔고(얼마나 어둡게 할지는 표지 밝기에 맞춘 --artDim),
    탁해 보이지 않게 대표 색 3가지(--art1~3)를 그 위에 옅게 번지게 한다. 둘 다 app.js가 넣는다. 앨범아트가 없으면 기본 색 번짐(--orbs).
@@ -151,7 +151,7 @@
 #bg::after { background: url(noise.png) 0 0 / 128px, linear-gradient(to bottom, rgba(0,0,0,.2), rgba(0,0,0,.04) 45%, rgba(0,0,0,.34)); }
 :root:not(.light) #bg img { transform: scale(1.14); filter: blur(20px) brightness(var(--artDim, .5)) saturate(1.45); }
 /* 일렁이는 배경(app.js drawWave): 작게 만들어 둔 흐린 앨범아트를 크게 늘려 깐다. 쓸 수 없는 기기에서는 위의 흐린 <img>가 나온다. */
-#bgWave { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s ease; }
+#bgWave { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .5s ease; }
 #bgWave.on { opacity: 1; }
 #bg.waves img, #bg:not(.waves) #bgWave { display: none; }
 .light #bg img, .light #bgWave, .light #bg::after { display: none; }
@@ -233,18 +233,18 @@
 .shelf { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding: 0 0 7vh; --W: 200px; }
 .shelf[hidden] { display: none; }
 .shelfStage { position: relative; flex: none; height: calc(var(--W) + 76px); -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-.shelfRow { position: absolute; inset: 0; }
+.shelfRow { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
 .cd {
   position: absolute; left: calc(50% - var(--W) * .66); top: 34px; width: var(--W); height: var(--W);
   transition: transform .45s cubic-bezier(.2,.8,.2,1), opacity .3s; will-change: transform;
 }
 .shelfRow.instant .cd, .shelfRow.instant .vinyl { transition: none; }
 .sleeve {
-  position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px;
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; display: grid; place-items: center; overflow: hidden; border-radius: 4px;
   background: linear-gradient(135deg, #3a3b42, #222328); color: rgba(255,255,255,.5);
   box-shadow: 0 18px 34px rgba(0,0,0,.42), 0 4px 10px rgba(0,0,0,.25), inset 0 0 0 1px rgba(255,255,255,.08);
 }
-.sleeve::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(125deg, rgba(255,255,255,.16), rgba(255,255,255,0) 38%); }
+.sleeve::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; background: linear-gradient(125deg, rgba(255,255,255,.16), rgba(255,255,255,0) 38%); }
 .sleeve svg { width: 30%; height: 30%; }
 .sleeve img, .vinylLabel img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .vinyl {
@@ -266,7 +266,7 @@
 .cd.playing .vinylLabel, .cd.playing .vinyl::before { animation: discSpin 5s linear infinite paused; }
 :root.isPlaying .cd.playing .vinylLabel, :root.isPlaying .cd.playing .vinyl::before { animation-play-state: running; }
 .vinyl::before {
-  content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; pointer-events: none;
   background: conic-gradient(from 0deg, rgba(255,255,255,0) 0deg, rgba(255,255,255,.07) 40deg, rgba(255,255,255,0) 90deg, rgba(255,255,255,0) 180deg, rgba(255,255,255,.05) 230deg, rgba(255,255,255,0) 280deg);
 }
 .vinylLabel::after { content: ""; position: absolute; left: 44%; top: 44%; width: 12%; height: 12%; border-radius: 50%; background: #111; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
@@ -342,12 +342,12 @@
 
 /* 숨기기 + 앨범아트 없음: 뒤가 테마 배경이라 흰색은 밝은 테마(화이트·핑크·연블루)에서 안 보인다.
    원·음표·물결을 테마 글자색(--ink)으로 그린다. 음표는 색을 바꿀 수 있게 ::before의 마스크로. */
-:root.hideArt:not([data-art=lp]) .thumb:has(> img[hidden])::after { background-color: rgba(var(--ink),.06); background-image: none; box-shadow: inset 0 0 0 1px rgba(var(--ink),.14); -webkit-backdrop-filter: none; backdrop-filter: none; }
-:root.hideArt:not([data-art=lp]) .thumb:has(> img[hidden])::before {
+:root.hideArt:not([data-art=lp]) .thumb.noArt::after { background-color: rgba(var(--ink),.06); background-image: none; box-shadow: inset 0 0 0 1px rgba(var(--ink),.14); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.hideArt:not([data-art=lp]) .thumb.noArt::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 12%; height: 12%; transform: translate(-50%, -50%); z-index: 3; pointer-events: none;
   background: rgba(var(--ink),.5); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.5V5.5l10-2v12'/%3E%3Ccircle cx='6.5' cy='17.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='15.5' r='2.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 17.5V5.5l10-2v12'/%3E%3Ccircle cx='6.5' cy='17.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='15.5' r='2.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
-.thumb:has(> img[hidden]) .ripple { border-color: rgba(var(--ink),.45); box-shadow: none; }
+.thumb.noArt .ripple { border-color: rgba(var(--ink),.45); box-shadow: none; }
 
 /* ---- 다이얼(설정 '디자인 테마') ----
    앨범아트를 위쪽에 꽉 채우고, 아래에 무광 금속 다이얼을 둔다. 버튼과 시간은 다른 테마와 같은 것을 자리만 옮겨 쓴다.
@@ -375,12 +375,12 @@
   }
   :root[data-art=dial] #player .thumb > svg { width: 30%; opacity: .5; }
   :root[data-art=dial]:not(.hideArt) #player .thumb::after {
-    content: ""; position: absolute; inset: 0; border-radius: 0; box-shadow: none; pointer-events: none;
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 0; box-shadow: none; pointer-events: none;
     background: url(noise.png) 0 0 / 128px, linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,.56) 60px, transparent 150px);
   }
   /* 앨범아트 숨기기: 표지 칸이 네모가 아니어도 동그라미·물결이 둥글게. 위쪽 글자가 읽히게 하는 막은 보통 때와 같다(::after를 음표가 쓰고 있어 바깥 상자에 그린다). */
   :root.hideArt[data-art=dial] #player .thumb::after, :root[data-art=dial] #player .thumb .ripple { width: 84px; height: 84px; }
-  :root.hideArt[data-art=dial] #player .artWrap:has(.thumb > img:not([hidden]))::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,.56) 60px, transparent 150px); }
+  :root.hideArt[data-art=dial] #player .artWrap.hasArt::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; background: linear-gradient(rgba(0,0,0,.78), rgba(0,0,0,.56) 60px, transparent 150px); }
   /* 밝은 표지에서도 자막과 제목이 읽히도록 다이얼 바로 위를 어둡게 덮는다. */
   :root[data-art=dial] #player::after { content: ""; position: absolute; z-index: 0; left: 0; right: 0; bottom: calc(var(--dialD) + 40px); height: 260px; pointer-events: none; background: linear-gradient(transparent, rgba(var(--dialBg),.66) 42%, rgba(var(--dialBg),.8) 75%, transparent); }
   /* 지나온 북마크의 메모를 자막처럼 띄운다. 5초 보이고(.fresh) 흐려지며 사라진다. */
@@ -393,13 +393,13 @@
   :root[data-art=dial] #player #trackTitle { font-size: 21px; word-break: keep-all; overflow-wrap: anywhere; text-shadow: 0 1px 8px rgba(0,0,0,.6); }
   /* 다이얼 */
   :root[data-art=dial] .deck { display: block; flex: none; width: var(--dialD); height: var(--dialD); margin: 8px auto 0; }
-  :root[data-art=dial] #dial { display: block; position: absolute; inset: 0; border-radius: 50%; touch-action: none; background: radial-gradient(circle closest-side, rgba(0,0,0,.62) 66%, rgba(0,0,0,.3) 82%, rgba(255,255,255,.035) 95%, transparent 96%); }
-  #dial::before { content: ""; position: absolute; inset: -5%; border-radius: 50%; } /* 폴더 막대를 잡기 쉽게 바깥으로 조금 넓힌다 */
-  #dialRing { position: absolute; inset: 0; width: 100%; height: 100%; }
+  :root[data-art=dial] #dial { display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: 50%; touch-action: none; background: radial-gradient(circle closest-side, rgba(0,0,0,.62) 66%, rgba(0,0,0,.3) 82%, rgba(255,255,255,.035) 95%, transparent 96%); }
+  #dial::before { content: ""; position: absolute; top: -5%; right: -5%; bottom: -5%; left: -5%; border-radius: 50%; } /* 폴더 막대를 잡기 쉽게 바깥으로 조금 넓힌다 */
+  #dialRing { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; }
   #dialKnob { position: absolute; left: 17%; top: 17%; width: 66%; height: 66%; border-radius: 50%; box-shadow: 0 16px 28px rgba(0,0,0,.6), 0 4px 8px rgba(0,0,0,.55); }
   #dialNo { position: absolute; left: 50%; top: 91.5%; transform: translate(-50%, -50%); font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
   :root[data-art=dial] #trackSeek { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; opacity: 0; pointer-events: none; } /* 화면 읽기 도구용으로만 남긴다 */
-  :root[data-art=dial] #player :is(.times, .controls) { display: block; position: absolute; inset: 0; margin: 0; padding: 0; pointer-events: none; filter: none; }
+  :root[data-art=dial] #player :is(.times, .controls) { display: block; position: absolute; top: 0; right: 0; bottom: 0; left: 0; margin: 0; padding: 0; pointer-events: none; filter: none; }
   :root[data-art=dial] #player .times > *, :root[data-art=dial] #player .ctl { position: absolute; left: 50%; transform: translate(-50%, -50%); }
   :root[data-art=dial] #timeCur { top: 31%; color: var(--fg); font-size: 23px; font-weight: 600; }
   :root[data-art=dial] #timeDur { top: 69%; padding: 8px 14px; margin: 0; color: rgba(var(--ink),.84); font-size: 13px; pointer-events: auto; }
@@ -423,7 +423,7 @@
   :root.light[data-art=dial][data-theme=blue] #player { --dialBg: 228,239,250; }
   :root.light[data-art=dial] #player::after { background: linear-gradient(transparent, rgba(var(--dialBg),.8) 38%, rgba(var(--dialBg),.92) 72%, transparent); }
   :root.light[data-art=dial]:not(.hideArt) #player .thumb::after { background: url(noise.png) 0 0 / 128px, linear-gradient(rgba(var(--dialBg),.9), rgba(var(--dialBg),.74) 72px, transparent 160px); }
-  :root.light.hideArt[data-art=dial] #player .artWrap:has(.thumb > img:not([hidden]))::after { background: linear-gradient(rgba(var(--dialBg),.9), rgba(var(--dialBg),.74) 72px, transparent 160px); }
+  :root.light.hideArt[data-art=dial] #player .artWrap.hasArt::after { background: linear-gradient(rgba(var(--dialBg),.9), rgba(var(--dialBg),.74) 72px, transparent 160px); }
   :root.light[data-art=dial] #dialQuote:not([hidden]), :root.light[data-art=dial] #player #trackTitle { text-shadow: 0 0 3px rgba(var(--dialBg),.95), 0 0 12px rgba(var(--dialBg),.9); }
   :root.light[data-art=dial] #dial { background: radial-gradient(circle closest-side, rgba(var(--ink),.1) 66%, rgba(var(--ink),.04) 80%, rgba(var(--ink),.025) 95%, transparent 96%); }
   :root.light #dialKnob { box-shadow: 0 14px 28px rgba(var(--ink),.2), 0 3px 8px rgba(var(--ink),.14); }
@@ -465,3 +465,43 @@
   :root[data-art=carousel]:not(.light) #player .seek::-webkit-slider-thumb { box-shadow: 0 0 0 1px rgba(217,201,187,.6), 0 1px 6px var(--cedge); }
   :root.light[data-art=carousel] #player :is(.folderRow, .folderTime, .titleText, .times, .bar, .ctl:not(.main)) { filter: none; }
 }
+
+/* ---- 옛 WebView(Chrome 88 미만): aspect-ratio가 없다. 나머지 보정은 compat.js ---- */
+@supports not (aspect-ratio: 1 / 1) {
+  .artWrap { flex: 1 1 0; max-height: calc(100vw - 2 * var(--pad)); }
+  .albumCard .tile { height: calc(50vw - 28px); }
+  .calDay { min-height: calc((100vw - 2 * var(--pad) - 52px) / 7); }
+  .albumStarBox { height: calc(50vw - 28px); }
+  #excerptCanvas { height: auto; }
+}
+
+/* ---- 이북리더기 화면(설정, html.eink) ----
+   전자잉크는 한 번 바꿀 때마다 깜빡이고 잔상이 남으며 회색이 흐리다. 흰 바탕에 검은 글자와 선만 쓰고, 움직임·흐림·그림자를 모두 끈다.
+   app.js가 이 모드에서는 색상 테마를 화이트로, 디자인 테마를 기본으로 보여 준다(고른 값은 그대로 저장되어 있다). */
+:root.eink {
+  --ink: 0,0,0; --bg: #fff; --solid: #000; --onSolid: #fff; --highlight: #000; --danger: #000;
+  --dim: rgba(0,0,0,.86); --faint: #b4b4b4; --glass: #fff; --line: #888; --panel: #fff; --scrim: rgba(0,0,0,.3);
+  --glassFill: #fff; --glassInner: #fff; --glassEdge: #000; --glassShine: transparent; --glassShadow: none; --orbs: none;
+  --fdA: #555; --fdB: #222; --fdC: #ddd; --fdO1: 1; --fdO2: 1;
+}
+.eink *, .eink *::before, .eink *::after {
+  transition: none !important; animation: none !important; will-change: auto !important; text-shadow: none !important;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+.eink #bg { display: none; }
+.eink #player * { filter: none !important; }
+.eink .thumb { box-shadow: 0 0 0 1px #000; }
+.eink .thumb::after { display: none; }
+.eink .ctl.main, .eink .switch i { box-shadow: none; }
+.eink .switch, .eink .switch:not(.on) { box-shadow: 0 0 0 1px #000; background: #fff; }
+.eink .switch i { background: #000; }
+.eink .switch.on { background: #000; }
+.eink .switch.on i { background: #fff; }
+.eink .dialog input, .eink .dialog textarea, .eink .searchBar input, .eink .tagFields input, .eink .tagFields textarea { box-shadow: inset 0 0 0 1px #000; }
+.eink .infoPanel, .eink .dialog, .eink .toast { box-shadow: 0 0 0 1px #000; }
+.eink .seek::-webkit-slider-thumb { box-shadow: none; }
+.eink .list li.on { box-shadow: inset 0 0 0 2px #000; }
+.eink .list li.grouped.on { box-shadow: inset 0 2px 0 #000, inset 2px 0 0 #000, inset -2px 0 0 #000; }
+.eink .list li.dirTrack.on { box-shadow: inset 0 -2px 0 #000, inset 2px 0 0 #000, inset -2px 0 0 #000; }
+.eink .tile:not(.folder) { box-shadow: inset 0 0 0 1px #888; color: #000; }
+.eink button:active { opacity: 1; }

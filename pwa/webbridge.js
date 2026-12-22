@@ -581,6 +581,16 @@
     return { granted: conns.length > 0 };
   }
 
+  // 가져온 폴더(맨 위 목록)의 보이는 이름만 바꾼다. 경로는 id로 만들어서 저장된 파일·이어 듣기·북마크는 그대로다.
+  async function renameFolder(id, name) {
+    await ready();
+    const c = conns.find(x => x.id === id);
+    if (!c) throw notFound();
+    await dbPut('conns', { ...c, name });
+    c.name = name;
+    if (q[qi] && queueFolder === 'c:' + id) sessionMeta(q[qi]);
+  }
+
   // ---------------------------------------------------------------- 라이브러리 / 태그 / 그림
   const hash = s => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) || 1; };
   async function getLibrary() {
@@ -868,6 +878,7 @@
     hasAccess: async () => { await ready(); return { granted: conns.length > 0, store: true, version: VERSION }; },
     requestAccess,
     removeFolder,
+    renameFolder,
     requestNotifications: async () => {},
     listDir: path => listDir(path || ''),
     getArt: uri => getArt(uri),

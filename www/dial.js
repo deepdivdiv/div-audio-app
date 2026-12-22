@@ -28,9 +28,11 @@
     [0, .45, 1].forEach((p, i) => g.addColorStop(p, `rgb(${face[i].map((v, j) => Math.round(tint ? v * .95 + tint[j] * .05 : v))})`));
     disc(B); x.fillStyle = g; x.fill();
     x.save(); x.clip();
+    if (x.createConicGradient) { // Chrome 99 미만의 WebView에는 없다. 그때는 이 옅은 빛만 빠진다.
     const c = x.createConicGradient(light, 0, 0); // 깎은 면이라 빛이 아주 옅게 부채꼴로 번진다.
     [[0, .075], [.09, .03], [.2, 0], [.4, 0], [.5, .045], [.6, 0], [.8, 0], [.91, .03], [1, .075]].forEach(([p, a]) => c.addColorStop(p, `rgba(255,255,255,${light_ ? a * 5 : a})`));
     x.fillStyle = c; x.fillRect(-B, -B, 2 * B, 2 * B);
+    }
     let s = 7; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647;
     for (let i = 0; i < 1500; i++) { const a = rnd() * 7, r = rnd() * B; x.strokeStyle = rnd() > .5 ? `rgba(255,255,255,${rnd() * .035})` : `rgba(0,0,0,${rnd() * (light_ ? .03 : .07)})`; x.lineWidth = .9; x.beginPath(); x.arc(0, 0, r, a, a + .15 + rnd() * .7); x.stroke(); }
     // 가운데 버튼 둘레로 살짝 파인 자리
