@@ -33,6 +33,9 @@
         scanBeats: (uri, from, to) => native.scanBeats({ uri, from, to }),
         // 다이얼 테마의 파형: 고른 간격의 지점마다 잰 소리 크기(0~1)
         scanWave: (uri, points) => native.scanWave({ uri, points }),
+        // 묻지 않고 Download 안의 백업 폴더에 저장하고 오래된 것은 keep개만 남긴다.
+        autoBackup: (name, prefix, text, keep) => native.autoBackup({ name, prefix, text, keep }),
+        onMarksAdded: cb => native.addListener('marksAdded', cb),
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),
@@ -200,6 +203,7 @@
       window.__lastWrite = { uri, fields, art: artData ? artData.length : 0, removeArt };
     },
     saveText: async (name, text) => { window.__saved = { name, text }; return { path: '/storage/emulated/0/Download/' + name }; },
+    autoBackup: async (name, prefix, text, keep) => { (window.__auto = window.__auto || []).push({ name, prefix, text, keep }); return { path: 'Download/DIV AUDIO APP 백업/' + name }; },
     shareText: async (title, text) => { window.__shared = { title, text }; },
     setQueue: async (t, idx, p, play, folder) => { persist(); queueFolder = folder; q = t; i = idx; pos = p; playing = !!play; emit(); },
     getResume: async (folder, uris) => {

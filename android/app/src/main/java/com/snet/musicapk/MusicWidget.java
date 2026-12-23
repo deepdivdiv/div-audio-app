@@ -568,9 +568,9 @@ public final class MusicWidget {
     }
 
     // ---- 북마크 ----
-    // 북마크는 앱 화면(웹)이 저장한다. 위젯에서 누른 북마크는 여기 모아 두었다가 앱이 열릴 때 넘긴다.
+    // 북마크는 앱 화면(웹)이 저장한다. 위젯과 알림창에서 누른 북마크는 여기 모아 두었다가 앱이 열릴 때 넘긴다.
 
-    private static void addMark(Context c, Player p) {
+    static synchronized void addMark(Context c, Player p) {
         MediaItem item = p.getCurrentMediaItem();
         if (item == null) {
             return;

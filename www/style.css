@@ -179,10 +179,26 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .dialog label { display: block; font-size: 12px; color: var(--dim); margin-bottom: 12px; }
 .dialog input, .dialog textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; font: inherit; font-size: 15px; color: var(--fg); background: var(--glass); border: 1px solid transparent; border-radius: 10px; outline: none; resize: none; user-select: text; -webkit-user-select: text; }
 .dialog input:focus, .dialog textarea:focus { border-color: rgba(var(--ink),.4); }
+/* 북마크 검색과 선택 */
+.markTools { margin: 8px 0 0; }
+.markTools .pill { flex: none; height: 40px; }
+/* 앨범 표지 고르기 */
+.coverGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; margin-top: 14px; max-height: 52vh; overflow-y: auto; }
+.coverCell { min-width: 0; text-align: center; font-size: 12px; color: var(--dim); }
+.coverCell img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px; }
+.coverCell span { display: block; margin-top: 6px; }
+.coverCell.on { color: var(--fg); font-weight: 700; }
+.coverCell.on img { box-shadow: 0 0 0 3px var(--highlight); }
+.coverGrid .coverCell { padding: 3px; }
 .markSteps { display: flex; gap: 6px; margin: -4px 0 14px; }
 .markSteps button { flex: 1 1 0; min-width: 0; height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border-radius: 10px; background: rgba(var(--ink),.1); font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .markSteps button[hidden] { display: none; }
 .markSteps svg { width: 12px; height: 12px; }
+/* 메모 띄어쓰기 고치기 */
+.spellRow { display: flex; align-items: center; gap: 10px; margin: -4px 0 12px; font-size: 12px; color: var(--dim); }
+.spellRow button { flex: none; height: 32px; padding: 0 12px; border-radius: 10px; background: rgba(var(--ink),.1); color: var(--fg); font-size: 13px; font-weight: 600; }
+.spellRow button[hidden] { display: none; }
+#spellUndo { margin-left: auto; }
 .dialog ::placeholder { color: rgba(var(--ink),.35); }
 .error { color: var(--danger); font-size: 12px; margin: 0 0 10px; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
@@ -225,7 +241,8 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .infoRow .info { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin: 0; }
 .linkBtn { flex: none; margin-left: auto; padding: 6px 0; font-size: 12px; font-weight: 600; color: var(--fg); text-decoration: underline; text-underline-offset: 3px; }
 #exportScopes { margin-top: 12px; flex: none; }
-#exportScopes .chip { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 12px; white-space: nowrap; }
+/* 범위가 네 개면 글자가 겹치지 않게 두 줄로 넘어간다. */
+#exportScopes .chip { flex: 1 0 auto; min-width: 0; padding: 0 10px; font-size: 12px; white-space: nowrap; }
 .cta:disabled { opacity: .35; }
 .thumb > svg { width: 36%; height: 36%; color: rgba(var(--ink),.4); }
 .linkRow { display: block; width: 100%; padding: 4px 0; font-size: 14px; text-align: left; }
@@ -654,6 +671,16 @@ input, textarea, button, select { font-family: inherit; }
 .excerptOption.guideOpt .chip:not(.on) { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px rgba(var(--ink),.18); }
 .guideColors { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 12px 50px; flex: none; }
 .guideColors[hidden] { display: none; }
+/* 배경 이미지: 위 / 아래를 따로 고르는 칸 */
+.guideSlots { display: flex; gap: 8px; margin: 2px 0 12px 50px; flex: none; }
+.guideSlots[hidden] { display: none; }
+.guideSlot { position: relative; flex: 1 1 0; min-width: 0; }
+.guidePick { display: flex; align-items: center; width: 100%; height: 48px; padding: 0 10px 0 6px; border-radius: 10px; background: rgba(var(--ink),.08); color: var(--fg); font-size: 12px; font-weight: 600; text-align: left; }
+.guidePick i { flex: none; width: 36px; height: 36px; margin-right: 8px; border-radius: 7px; background: rgba(var(--ink),.1) center / cover no-repeat; display: grid; place-items: center; font-style: normal; font-size: 18px; font-weight: 400; }
+.guideSlot.now .guidePick { box-shadow: inset 0 0 0 2px var(--highlight); }
+.guideSlot.set .guidePick { padding-right: 34px; }
+.guideDrop { position: absolute; top: 0; right: 0; width: 34px; height: 48px; display: grid; place-items: center; color: var(--dim); }
+.guideDrop svg { width: 14px; height: 14px; }
 .swatch { position: relative; width: 28px; height: 28px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(var(--ink),.25); overflow: hidden; }
 .swatch.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--highlight); }
 .swatch.custom { background: var(--own, conic-gradient(#ff5a5a, #ffd45a, #5aff8c, #5ac8ff, #9a5aff, #ff5ad2, #ff5a5a)); }

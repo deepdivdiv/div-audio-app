@@ -98,5 +98,5 @@
     };
   }
 
-  window.LibUtil = { initialOf, byName, albums, collection, songs, search, shownName, label };
+  window.LibUtil = { initialOf, byName, albums, collection, songs, search, matcher, shownName, label };
 })();

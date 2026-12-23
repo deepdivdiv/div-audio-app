@@ -6,6 +6,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.UriPermission;
+import android.content.ContentResolver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -70,6 +71,7 @@ import org.json.JSONObject;
     permissions = {
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
         @Permission(alias = "storage", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "write", strings = { Manifest.permission.WRITE_EXTERNAL_STORAGE }),
         @Permission(alias = "notifications", strings = { Manifest.permission.POST_NOTIFICATIONS })
     }
 )
@@ -112,6 +114,7 @@ public class MusicPlayerPlugin extends Plugin {
 
     @Override
     public void load() {
+        current = new java.lang.ref.WeakReference<>(this);
         dropDriveAccess();
         SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
         controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
@@ -813,7 +816,10 @@ public class MusicPlayerPlugin extends Plugin {
         boolean keepExt = Boolean.TRUE.equals(call.getBoolean("keepExt", false));
         runFileOp(call, () -> {
             JSObject out = new JSObject();
-            out.put("path", FileOps.rename(getContext(), path, name, keepExt));
+            ResumeStore resume = new ResumeStore(getContext());
+            String before = resume.key(path), after = FileOps.rename(getContext(), path, name, keepExt);
+            resume.renamed(before, ResumeStore.filePath(after));
+            out.put("path", after);
             return out;
         });
     }
@@ -853,13 +859,37 @@ public class MusicPlayerPlugin extends Plugin {
 
     // ---- 내보내기 ----
 
+    /** 안드로이드 9까지는 갤러리와 Download 폴더에 쓰려면 저장소 쓰기 권한이 있어야 한다. 받아야 하면 묻고 true를 돌려준다. */
+    private boolean askWrite(PluginCall call, String callback) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q || getPermissionState("write") == PermissionState.GRANTED) {
+            return false;
+        }
+        requestPermissionForAlias("write", call, callback);
+        return true;
+    }
+
+    @PermissionCallback
+    private void saveTextCallback(PluginCall call) {
+        if (getPermissionState("write") == PermissionState.GRANTED) saveText(call);
+        else call.reject("저장소 권한이 없어 저장하지 못했습니다.");
+    }
+
+    @PermissionCallback
+    private void saveImageCallback(PluginCall call) {
+        if (getPermissionState("write") == PermissionState.GRANTED) saveImage(call);
+        else call.reject("저장소 권한이 없어 저장하지 못했습니다.");
+    }
+
     @PluginMethod
     public void saveText(PluginCall call) {
+        if (askWrite(call, "saveTextCallback")) {
+            return;
+        }
         String name = call.getString("name", "bookmarks.txt").replaceAll("[\\\\/:*?\"<>|]", "_");
         String text = call.getString("text", "");
         new Thread(() -> {
             try {
-                if (BuildConfig.STORE) {
+                if (BuildConfig.STORE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     saveToDownloads(name, text);
                     call.resolve(new JSObject().put("path", "Download/" + name));
                     return;
@@ -879,7 +909,102 @@ public class MusicPlayerPlugin extends Plugin {
         }).start();
     }
 
+    /** 앱이 떠 있을 때 알림창에서 북마크를 누르면 화면이 바로 가져가게 알린다. */
+    static void marksAdded() {
+        MusicPlayerPlugin plugin = current == null ? null : current.get();
+        if (plugin != null) {
+            plugin.notifyListeners("marksAdded", new JSObject());
+        }
+    }
+
+    private static java.lang.ref.WeakReference<MusicPlayerPlugin> current;
+
+    // ---- 자동 백업 ----
+
+    private static final String BACKUP_DIR = "DIV AUDIO APP 백업";
+
+    /** 물어보지 않고 Download/DIV AUDIO APP 백업 폴더에 저장하고, 이 앱이 만든 오래된 자동 백업은 keep개만 남기고 지운다. */
+    @PluginMethod
+    public void autoBackup(PluginCall call) {
+        if (askWrite(call, "autoBackupCallback")) {
+            return;
+        }
+        String name = safeName(call.getString("name", "backup.json"));
+        String prefix = safeName(call.getString("prefix", ""));
+        byte[] data = call.getString("text", "").getBytes(StandardCharsets.UTF_8);
+        int keep = Math.max(1, call.getInt("keep", 5));
+        new Thread(() -> {
+            try {
+                if (prefix.isEmpty() || !name.startsWith(prefix)) {
+                    throw new IOException("이름");
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    backupToDownloads(name, prefix, data, keep);
+                } else {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), BACKUP_DIR);
+                    dir.mkdirs();
+                    Files.write(new File(dir, name).toPath(), data);
+                    File[] old = dir.listFiles((d, n) -> n.startsWith(prefix) && n.endsWith(".json"));
+                    if (old != null) {
+                        java.util.Arrays.sort(old, (a, b) -> b.getName().compareTo(a.getName()));
+                        for (int i = keep; i < old.length; i++) {
+                            old[i].delete();
+                        }
+                    }
+                }
+                call.resolve(new JSObject().put("path", "Download/" + BACKUP_DIR + "/" + name));
+            } catch (Exception e) {
+                call.reject("백업하지 못했습니다.");
+            }
+        }).start();
+    }
+
+    @PermissionCallback
+    private void autoBackupCallback(PluginCall call) {
+        if (getPermissionState("write") == PermissionState.GRANTED) autoBackup(call);
+        else call.reject("저장소 권한이 없어 백업하지 못했습니다.");
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private void backupToDownloads(String name, String prefix, byte[] data, int keep) throws IOException {
+        ContentResolver resolver = getContext().getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        values.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+        values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + BACKUP_DIR);
+        values.put(MediaStore.Downloads.IS_PENDING, 1); // 쓰다가 끊긴 파일이 백업처럼 보이지 않게
+        Uri target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (target == null) {
+            throw new IOException("저장 위치를 만들 수 없습니다.");
+        }
+        try {
+            try (OutputStream out = resolver.openOutputStream(target)) {
+                out.write(data);
+            }
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.Downloads.IS_PENDING, 0);
+            resolver.update(target, done, null, null);
+        } catch (Exception e) {
+            resolver.delete(target, null, null);
+            throw e;
+        }
+        String where = MediaStore.Downloads.OWNER_PACKAGE_NAME + "=? AND " + MediaStore.Downloads.DISPLAY_NAME + " LIKE ? AND "
+            + MediaStore.Downloads.RELATIVE_PATH + " LIKE ?";
+        String[] args = { getContext().getPackageName(), prefix + "%", Environment.DIRECTORY_DOWNLOADS + "/" + BACKUP_DIR + "%" };
+        try (Cursor c = resolver.query(MediaStore.Downloads.EXTERNAL_CONTENT_URI, new String[] { MediaStore.Downloads._ID },
+            where, args, MediaStore.Downloads.DISPLAY_NAME + " DESC")) {
+            for (int i = 0; c != null && c.moveToNext(); i++) {
+                if (i >= keep) {
+                    resolver.delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)), null, null);
+                }
+            }
+        } catch (Exception e) {
+            // 오래된 백업을 못 지워도 새 백업은 저장됐다.
+        }
+    }
+
     /** 저장소 권한 없이 Download 폴더에 쓴다. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private void saveToDownloads(String name, String text) throws IOException {
         ContentValues values = new ContentValues();
         values.put(MediaStore.Downloads.DISPLAY_NAME, name);
@@ -924,17 +1049,29 @@ public class MusicPlayerPlugin extends Plugin {
         return name.replaceAll("[\\\\/:*?\"<>|]", "_");
     }
 
-    /** 발췌 이미지를 갤러리에 저장한다. 저장소 권한이 필요 없다. */
+    /** 발췌 이미지를 갤러리에 저장한다. 안드로이드 10부터는 저장소 권한이 필요 없다. */
     @PluginMethod
     public void saveImage(PluginCall call) {
+        if (askWrite(call, "saveImageCallback")) {
+            return;
+        }
         String name = safeName(call.getString("name", "image.jpg"));
         String base64 = call.getString("data", "");
         new Thread(() -> {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                call.reject("이 안드로이드 버전에서는 저장할 수 없습니다. 공유하기를 이용해 주세요.");
-                return;
-            }
             try {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "DAA");
+                    dir.mkdirs();
+                    int dot = name.lastIndexOf('.');
+                    File file = new File(dir, name);
+                    for (int n = 1; file.exists(); n++) { // 같은 이름이 있으면 덮어쓰지 않는다.
+                        file = new File(dir, dot < 0 ? name + " (" + n + ")" : name.substring(0, dot) + " (" + n + ")" + name.substring(dot));
+                    }
+                    Files.write(file.toPath(), Base64.decode(base64, Base64.DEFAULT));
+                    MediaScannerConnection.scanFile(getContext(), new String[] { file.getPath() }, null, null);
+                    call.resolve();
+                    return;
+                }
                 ContentValues values = new ContentValues();
                 values.put(MediaStore.Images.Media.DISPLAY_NAME, name);
                 values.put(MediaStore.Images.Media.MIME_TYPE, name.toLowerCase(java.util.Locale.ROOT).endsWith(".gif") ? "image/gif" : "image/jpeg");
@@ -1168,8 +1305,10 @@ public class MusicPlayerPlugin extends Plugin {
         JSONArray uris = call.getArray("uris");
         JSObject positions = new JSObject();
         JSONArray done = new JSONArray();
+        JSObject keys = new JSObject(); // 폴더와 앨범에서 주소가 다른 같은 파일을 화면이 알아보게 한다.
         for (int i = 0; uris != null && i < uris.length(); i++) {
             String uri = uris.optString(i);
+            keys.put(uri, store.key(uri));
             long position = store.position(uri);
             if (position > 0) {
                 positions.put(uri, position);
@@ -1181,6 +1320,7 @@ public class MusicPlayerPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("positions", positions);
         result.put("done", done);
+        result.put("keys", keys);
         String last = store.lastUri(folder);
         if (last != null) {
             result.put("uri", last);

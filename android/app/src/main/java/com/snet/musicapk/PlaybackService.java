@@ -21,8 +21,12 @@ import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.session.CommandButton;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
+import androidx.media3.session.SessionCommand;
+import androidx.media3.session.SessionResult;
+import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.util.ArrayList;
@@ -57,6 +61,15 @@ public class PlaybackService extends MediaSessionService {
     private long sleepDeadline;
     private int widgetTick;
     private boolean sleepAtEnd;
+
+    /** 알림창·잠금화면의 북마크 단추. */
+    private static final class Mark {
+        static final SessionCommand COMMAND = new SessionCommand("com.snet.musicapk.MARK", Bundle.EMPTY);
+    }
+
+    /** 누른 뒤 단추가 '추가됨' 모양으로 보이는 시간. */
+    private static final long MARKED_MS = 1500;
+    private final Runnable markReset = () -> showMarkButton(false);
 
     private final Runnable saver = new Runnable() {
         @Override
@@ -184,6 +197,33 @@ public class PlaybackService extends MediaSessionService {
         }
     }
 
+    // ---- 알림창·잠금화면의 북마크 단추 ----
+
+    private static ImmutableList<CommandButton> buttons(boolean marked) {
+        return ImmutableList.of(new CommandButton.Builder(marked ? CommandButton.ICON_BOOKMARK_FILLED : CommandButton.ICON_BOOKMARK_UNFILLED)
+            .setCustomIconResId(marked ? R.drawable.nt_marked : R.drawable.wg_mark)
+            .setDisplayName(marked ? "북마크 추가됨" : "북마크 추가")
+            .setSessionCommand(Mark.COMMAND)
+            .build());
+    }
+
+    private void showMarkButton(boolean marked) {
+        if (session != null) {
+            session.setMediaButtonPreferences(buttons(marked));
+        }
+    }
+
+    private void addMark() {
+        if (exo == null) {
+            return;
+        }
+        MusicWidget.addMark(this, exo);
+        MusicPlayerPlugin.marksAdded();
+        main.removeCallbacks(markReset);
+        showMarkButton(true);
+        main.postDelayed(markReset, MARKED_MS);
+    }
+
     private static SharedPreferences artPrefs(Context context) {
         return context.getSharedPreferences("art", MODE_PRIVATE);
     }
@@ -273,6 +313,7 @@ public class PlaybackService extends MediaSessionService {
         // 알림·퀵패널의 미디어 카드를 누르면 앱의 재생 화면을 연다.
         session = new MediaSession.Builder(this, exo)
             .setCallback(new Callback())
+            .setMediaButtonPreferences(buttons(false))
             .setBitmapLoader(new ArtLoader(this))
             .setSessionActivity(MusicWidget.openPlayer(this))
             .build();
@@ -347,7 +388,35 @@ public class PlaybackService extends MediaSessionService {
     }
 
     /** 컨트롤러를 거치며 URI가 빠져도 재생되도록 mediaId(URI)에서 복원한다. */
-    private static class Callback implements MediaSession.Callback {
+    private class Callback implements MediaSession.Callback {
+        @NonNull
+        @Override
+        public MediaSession.ConnectionResult onConnect(
+            @NonNull MediaSession mediaSession,
+            @NonNull MediaSession.ControllerInfo controller
+        ) {
+            return new MediaSession.ConnectionResult.AcceptedResultBuilder(mediaSession)
+                .setAvailableSessionCommands(
+                    MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(Mark.COMMAND).build()
+                )
+                .build();
+        }
+
+        @NonNull
+        @Override
+        public ListenableFuture<SessionResult> onCustomCommand(
+            @NonNull MediaSession mediaSession,
+            @NonNull MediaSession.ControllerInfo controller,
+            @NonNull SessionCommand command,
+            @NonNull Bundle args
+        ) {
+            if (!Mark.COMMAND.customAction.equals(command.customAction)) {
+                return MediaSession.Callback.super.onCustomCommand(mediaSession, controller, command, args);
+            }
+            addMark();
+            return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+        }
+
         @NonNull
         @Override
         public ListenableFuture<List<MediaItem>> onAddMediaItems(

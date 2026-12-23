@@ -116,7 +116,9 @@ final class LibraryScanner {
                 }
                 String data = text(c, MediaStore.Audio.Media.DATA);
                 JSObject t = new JSObject();
-                t.put("uri", ContentUris.withAppendedId(collection, number(c, MediaStore.Audio.Media._ID)).toString());
+                String id = ContentUris.withAppendedId(collection, number(c, MediaStore.Audio.Media._ID)).toString();
+                t.put("uri", id);
+                ResumeStore.learn(id, data);
                 t.put("title", ZipLibrary.stripExtension(name));
                 t.put("tag", text(c, MediaStore.Audio.Media.TITLE));
                 t.put("artist", text(c, MediaStore.Audio.Media.ARTIST));
@@ -147,6 +149,7 @@ final class LibraryScanner {
                 t.put("albumId", id);
             }
         }
+        new ResumeStore(context).migrate(); // 오디오 권한이 없어서 못 옮겼던 기록이 있으면 지금 옮긴다.
         return out;
     }
 }

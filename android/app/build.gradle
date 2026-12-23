@@ -17,8 +17,8 @@ android {
         applicationId "com.snet.musicapk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 25
-        versionName "2.5.8"
+        versionCode 26
+        versionName "2.6"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // -PwebDebug를 주면 release 빌드에서도 WebView 검사(CDP)를 켠다. 테스트 앱(personal)에만 적용된다.
         buildConfigField "boolean", "WEB_DEBUG", "false"
@@ -44,7 +44,6 @@ android {
         store {
             dimension "distribution"
             applicationId "com.snet.divaudio"
-            minSdkVersion 29
             buildConfigField "boolean", "STORE", "true"
         }
         // 원스토어 버전. 원스토어는 다른 마켓과 패키지 이름을 나누라고 권한다. 등록 뒤에는 바꿀 수 없다.
@@ -52,7 +51,6 @@ android {
         onestore {
             dimension "distribution"
             applicationId "com.snet.divaudio.onestore"
-            minSdkVersion 29
             buildConfigField "boolean", "STORE", "true"
         }
     }

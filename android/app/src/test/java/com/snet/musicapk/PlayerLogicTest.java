@@ -475,6 +475,38 @@ public class PlayerLogicTest {
     }
 
     @Test
+    public void sameFileHasOneResumeKey() {
+        String doc = "content://com.android.externalstorage.documents/tree/primary%3AMusic/document/primary%3AMusic%2F1%EB%B6%80%2Fa%2Bb%20c.mp3";
+        assertEquals("/storage/emulated/0/Music/1부/a+b c.mp3", ResumeStore.filePath(doc));
+        assertEquals("/storage/12AB-34CD/x.mp3", ResumeStore.filePath("content://com.android.externalstorage.documents/tree/12AB-34CD%3A/document/12AB-34CD%3Ax.mp3"));
+        assertEquals("/data/a b.mp3", ResumeStore.filePath("file:///data/a%20b.mp3"));
+        assertEquals("content://media/external/audio/media/7", ResumeStore.filePath("content://media/external/audio/media/7"));
+        assertEquals("content://other.app/document/primary%3Aa.mp3", ResumeStore.filePath("content://other.app/document/primary%3Aa.mp3"));
+        assertEquals("/storage/a.mp3", ResumeStore.filePath("/storage/a.mp3"));
+    }
+
+    @Test
+    public void oldResumeKeysMergeIntoPath() {
+        java.util.Map<String, Object> all = new java.util.HashMap<>();
+        java.util.Map<String, String> keys = new java.util.HashMap<>();
+        keys.put("docA", "/a"); keys.put("mediaA", "/a"); // 양쪽 다 듣던 중: 더 많이 들은 쪽
+        all.put("p:docA", 1000L); all.put("p:mediaA", 5000L);
+        keys.put("docB", "/b"); keys.put("mediaB", "/b"); // 한쪽은 다 들음
+        all.put("d:docB", true); all.put("p:mediaB", 3000L);
+        keys.put("docC", "/c"); // 다 듣고 다시 듣는 중
+        all.put("d:docC", true); all.put("p:docC", 2000L);
+        all.put("p:/c", 1500L); // 이미 경로로 저장된 기록
+        java.util.Map<String, Object> out = ResumeStore.merged(all, keys);
+        assertEquals(5000L, out.get("p:/a"));
+        assertEquals(null, out.get("d:/a"));
+        assertEquals(null, out.get("p:/b"));
+        assertEquals(true, out.get("d:/b"));
+        assertEquals(2000L, out.get("p:/c"));
+        assertEquals(true, out.get("d:/c"));
+        assertTrue(out.containsKey("p:docA") && out.get("p:docA") == null);
+    }
+
+    @Test
     public void sleepFadesOnlyAtTheEnd() {
         assertEquals(1f, PlaybackService.sleepVolume(60000), 0);
         assertEquals(1f, PlaybackService.sleepVolume(PlaybackService.SLEEP_FADE_MS), 0);
