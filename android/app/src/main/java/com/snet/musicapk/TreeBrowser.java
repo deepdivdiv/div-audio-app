@@ -272,12 +272,13 @@ final class TreeBrowser {
         Properties cache = durations(context);
         long[] lengths = new long[audio.size()];
         List<Integer> missing = new ArrayList<>();
+        boolean measure = onSlow != FileBrowser.QUICK;
         for (int i = 0; i < audio.size(); i++) {
             Child c = audio.get(i);
             String known = cache.getProperty(c.id + "|" + c.size);
             if (known != null) {
                 lengths[i] = Long.parseLong(known);
-            } else {
+            } else if (measure) {
                 missing.add(i);
             }
         }

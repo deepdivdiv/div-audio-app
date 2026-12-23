@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 오토에 오디오 앱으로 나온다 -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

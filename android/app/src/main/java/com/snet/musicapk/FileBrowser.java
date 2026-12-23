@@ -22,6 +22,9 @@ import org.json.JSONException;
 /** 저장소를 탐색기처럼 읽는다. ZIP은 폴더처럼 들어갈 수 있게 같은 형태로 돌려준다. */
 final class FileBrowser {
 
+    /** list의 onExtract에 넘기면 처음 보는 폴더에서 트랙 길이를 재지 않는다. 차 화면은 10초 안에 나와야 한다. */
+    static final Runnable QUICK = () -> {};
+
     private FileBrowser() {}
 
     /** {이름, 경로}. 첫 번째가 내장 메모리다. */

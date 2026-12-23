@@ -676,7 +676,7 @@ public final class MusicWidget {
         return out;
     }
 
-    private static Bitmap decode(byte[] bytes, int size) {
+    static Bitmap decode(byte[] bytes, int size) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);

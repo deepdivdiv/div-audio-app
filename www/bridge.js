@@ -36,6 +36,8 @@
         // 묻지 않고 Download 안의 백업 폴더에 저장하고 오래된 것은 keep개만 남긴다.
         autoBackup: (name, prefix, text, keep) => native.autoBackup({ name, prefix, text, keep }),
         onMarksAdded: cb => native.addListener('marksAdded', cb),
+        // 안드로이드 오토의 차 화면에 보일 재생목록, 즐겨찾기, 앨범 표지
+        syncCar: data => native.syncCar(data),
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),

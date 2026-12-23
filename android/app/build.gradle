@@ -17,8 +17,8 @@ android {
         applicationId "com.snet.musicapk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 26
-        versionName "2.6"
+        versionCode 27
+        versionName "2.7"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // -PwebDebug를 주면 release 빌드에서도 WebView 검사(CDP)를 켠다. 테스트 앱(personal)에만 적용된다.
         buildConfigField "boolean", "WEB_DEBUG", "false"

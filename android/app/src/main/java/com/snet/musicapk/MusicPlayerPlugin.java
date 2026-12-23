@@ -188,6 +188,8 @@ public class MusicPlayerPlugin extends Plugin {
         if (current != null) {
             state.put("uri", current.mediaId);
         }
+        state.put("folder", PlaybackService.queueFolder);
+        state.put("car", PlaybackService.carChanges);
         PlaybackService service = PlaybackService.instance;
         state.put("sleepLeft", service == null ? 0 : service.sleepLeft());
         state.put("sleepEnd", service != null && service.sleepAtEnd());
@@ -846,6 +848,7 @@ public class MusicPlayerPlugin extends Plugin {
     /** 앨범아트를 바꾸면 리스트용 작은 그림을 다시 만들게 한다. */
     private void forgetThumbs(String uri) {
         thumbEpoch++;
+        ArtProvider.clear(getContext());
         File[] cached = new File(getContext().getCacheDir(), "thumbs").listFiles();
         String prefix = Integer.toHexString(uri.hashCode()) + "_" + uri.length() + "_";
         if (cached != null) {
@@ -1204,12 +1207,14 @@ public class MusicPlayerPlugin extends Plugin {
         }
         PlaybackService.queueName = name;
         PlaybackService.queueDurations = durations;
+        QueueStore.save(getContext(), folder, name, tracks);
         withController(call, c -> {
             try {
                 PlaybackService service = PlaybackService.instance;
                 if (service != null) {
                     service.saveNow(); // 목록을 바꾸기 전에 지금 곡의 위치를 남긴다.
                 }
+                boolean reopened = !play && folder != null && folder.equals(PlaybackService.queueFolder);
                 PlaybackService.queueFolder = folder;
                 if (folder != null) {
                     new ResumeStore(getContext()).rememberFolder(folder);
@@ -1234,6 +1239,10 @@ public class MusicPlayerPlugin extends Plugin {
                         .setMediaMetadata(new MediaMetadata.Builder().setTitle(t.getString("title")).build())
                         .build());
                 }
+                if (reopened && c.getPlayWhenReady() && swapAround(c, items)) {
+                    emitState();
+                    return;
+                }
                 c.setMediaItems(items, index, position);
                 c.prepare();
                 c.setPlayWhenReady(play);
@@ -1241,6 +1250,22 @@ public class MusicPlayerPlugin extends Plugin {
                 throw new IllegalArgumentException(e);
             }
         });
+    }
+
+    /** 차에서 틀어 둔 폴더를 앱에서 다시 열었는데 순서나 개수가 다르면, 재생 중인 트랙은 그대로 두고 앞뒤만 바꾼다. */
+    private static boolean swapAround(MediaController c, List<MediaItem> items) {
+        MediaItem now = c.getCurrentMediaItem();
+        for (int i = 0; now != null && i < items.size(); i++) {
+            if (items.get(i).mediaId.equals(now.mediaId)) {
+                int at = c.getCurrentMediaItemIndex();
+                c.removeMediaItems(at + 1, c.getMediaItemCount());
+                c.removeMediaItems(0, at);
+                c.addMediaItems(items.subList(i + 1, items.size()));
+                c.addMediaItems(0, items.subList(0, i));
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean sameQueue(MediaController c, JSONArray tracks) throws JSONException {
@@ -1383,8 +1408,8 @@ public class MusicPlayerPlugin extends Plugin {
         String mode = call.getString("mode", "off");
         withController(call, c -> {
             PlaybackService.playOnce = "single".equals(mode);
-            c.setRepeatMode("one".equals(mode) ? Player.REPEAT_MODE_ONE
-                : "all".equals(mode) ? Player.REPEAT_MODE_ALL : Player.REPEAT_MODE_OFF);
+            c.setRepeatMode(PlaybackService.repeatMode(mode));
+            QueueStore.settings(getContext()).edit().putString("repeat", mode).apply();
             PlaybackService service = PlaybackService.instance;
             if (service != null) {
                 service.applyPlayOnce();
@@ -1400,6 +1425,14 @@ public class MusicPlayerPlugin extends Plugin {
             gains[i] = (float) values.optDouble(i, 0);
         }
         EqProcessor.configure(call.getBoolean("enabled", false), gains);
+        QueueStore.saveEq(getContext(), call.getBoolean("enabled", false), gains);
+        call.resolve();
+    }
+
+    /** 차 화면용: 앱 화면에만 저장된 재생목록, 즐겨찾기, 고른 앨범 표지를 넘겨받는다. */
+    @PluginMethod
+    public void syncCar(PluginCall call) {
+        QueueStore.saveMirror(getContext(), call.getData());
         call.resolve();
     }
 

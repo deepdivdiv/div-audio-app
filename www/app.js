@@ -17,7 +17,22 @@
 
   // ---- 저장 ----
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  const CAR_KEYS = ['playlists', 'favorites', 'albumFavs', 'albumCovers']; // 차 화면(안드로이드 오토)에도 보이는 것
+  let carTimer = 0;
+  const save = (k, v) => {
+    localStorage.setItem(k, JSON.stringify(v));
+    if (CAR_KEYS.includes(k) && B.syncCar) { clearTimeout(carTimer); carTimer = setTimeout(sendCar, 1000); }
+  };
+  // 차에서는 앱 화면 없이 재생 서비스만 켜질 수 있어서, 화면에만 저장된 것을 네이티브에 넘겨 둔다.
+  function sendCar() {
+    if (!B.syncCar) return;
+    B.syncCar({
+      playlists: playlists().map(p => ({ id: p.id, name: p.name, tracks: p.tracks.map(t => ({ uri: t.uri, title: t.title, tag: t.tag || '', duration: t.duration || 0 })) })),
+      favorites: favs().map(f => ({ path: f.path, name: f.name })),
+      albumFavs: load('albumFavs', []),
+      albumCovers: load('albumCovers', {}),
+    }).catch(() => {});
+  }
   // 앨범아트가 없는 트랙에 보여 줄 그림(설정에서 고른 이미지, data URL). 없으면 음표 그림.
   let noArtImage = load('noArtImage', null);
   // 다이얼 테마: 파형(트랙마다 한 번 재서 저장), 표지에서 뽑은 빛 색, 끌고 있는 위치
@@ -3036,7 +3051,14 @@
     if (libTab === 'folder') setTab(folder.tab); else { show('folders'); renderLibrary(); }
   }
 
-  async function openFolder(f, startIndex, startPos, autoplay) {
+  // 차 화면에서 다른 폴더나 앨범을 골랐으면 폰 화면도 그 목록으로 맞춘다. 재생은 건드리지 않는다.
+  let carSeen = 0;
+  async function followCar(path) {
+    const f = await (/^(lib|pl):/.test(path) ? collectionByPath(path) : listDir(path)).catch(() => null);
+    if (f && f.tracks.length) await openFolder(f, undefined, undefined, false, true);
+  }
+  // quiet: 보던 화면을 그대로 두고 재생 목록만 바꾼다.
+  async function openFolder(f, startIndex, startPos, autoplay, quiet) {
     if (folder && folder.path === f.path && startIndex === undefined) { show('player'); return; }
     const uris = f.tracks.map(t => t.uri);
     const saved = await B.getResume(f.path, uris).catch(() => ({ positions: {} }));
@@ -3048,7 +3070,8 @@
     position = startPos ?? (found < 0 ? 0 : saved.positions[uri] || (saved.uri ? 0 : old.position) || 0);
     duration = f.tracks[index].duration;
     save('lastFolder', f.path);
-    renderTrack(); renderProgress(); show('player');
+    renderTrack(); renderProgress();
+    if (!quiet) show('player');
     await B.setQueue(f.tracks, index, position, !!autoplay, f.path, f.name);
     sendRepeat();
     adoptMarks();
@@ -5267,6 +5290,17 @@
   $('btnUp').onclick = () => { if (browsing && browsing.parent != null) browse(browsing.parent); };
   $('btnResume').onclick = () => openFolder(browsing, undefined, undefined, true);
   $('mini').onclick = () => show('player');
+  // 작은 재생 막대와 알림창 카드의 이동은 재생 화면의 건너뛰기 설정과 따로 늘 30초다.
+  const MINI_SKIP = 30000;
+  const miniSkip = by => e => {
+    e.stopPropagation();
+    if (!folder) return;
+    const to = Math.max(0, position + by);
+    position = duration > 0 ? Math.min(to, duration) : to;
+    B.seekTo(position); renderProgress();
+  };
+  $('miniBack').onclick = miniSkip(-MINI_SKIP);
+  $('miniFwd').onclick = miniSkip(MINI_SKIP);
   $('miniPlay').onclick = e => { e.stopPropagation(); playing ? B.pause() : B.play(); };
   B.onZipBusy(() => {
     if (!listingLoud) return;
@@ -5743,6 +5777,10 @@
 
   B.onError(() => toast('이 파일은 재생할 수 없습니다.'));
   B.onState(s => {
+    if (uiReady && s.car && s.car !== carSeen) {
+      carSeen = s.car;
+      if (s.folder && (!folder || folder.path !== s.folder)) { followCar(s.folder); return; }
+    }
     // 목록을 바꾸는 순간 이전 목록의 상태가 늦게 도착해도 새 폴더에 섞이지 않게 한다.
     if (folder && s.uri && (folder.tracks[s.index] || {}).uri !== s.uri) return;
     const changed = s.index !== index;
@@ -5822,6 +5860,7 @@
       if (restored) await restoreUi(savedUi);
     } finally { uiReady = true; rememberUi(); }
     takeWidget();
+    sendCar();
     setTimeout(() => surpriseRecap().catch(() => {}), 1200);
     setTimeout(() => autoBackup(), 5000);
   }
