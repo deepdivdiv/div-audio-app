@@ -222,7 +222,9 @@ public class PlaybackService extends MediaLibraryService {
 
     /** 들은 시간을 재생 기록에 더한다. 화면이 꺼져 있어도 서비스가 직접 센다. */
     void logListen() {
-        ListenLog.get().tick(this, exo, queueFolder, queueName);
+        if (!CarLibrary.isSample(queueFolder)) {
+            ListenLog.get().tick(this, exo, queueFolder, queueName);
+        }
     }
 
     void saveNow() {
@@ -249,7 +251,7 @@ public class PlaybackService extends MediaLibraryService {
     private void noteRecent() {
         MediaItem item = exo.getCurrentMediaItem();
         String folder = queueFolder, name = queueName;
-        if (item == null || folder == null) {
+        if (item == null || folder == null || CarLibrary.isSample(folder)) {
             return;
         }
         CharSequence title = item.mediaMetadata.title;
@@ -590,7 +592,9 @@ public class PlaybackService extends MediaLibraryService {
                     main.post(() -> tellCar(SessionError.ERROR_BAD_VALUE, reason));
                     throw new IllegalStateException("재생할 트랙이 없습니다.");
                 }
-                QueueStore.save(PlaybackService.this, s.group.path, s.group.name, CarLibrary.json(s.group));
+                if (!CarLibrary.isSample(s.group.path)) { // 샘플 트랙은 기록에 남기지 않는다. 폰에 트랙이 생기면 그것을 잇는다.
+                    QueueStore.save(PlaybackService.this, s.group.path, s.group.name, CarLibrary.json(s.group));
+                }
                 return s;
             });
             return Futures.transform(found, s -> {
@@ -601,7 +605,9 @@ public class PlaybackService extends MediaLibraryService {
                 queueFolder = s.group.path;
                 queueName = s.group.name;
                 queueDurations = durations;
-                resume.rememberFolder(s.group.path);
+                if (!CarLibrary.isSample(s.group.path)) {
+                    resume.rememberFolder(s.group.path);
+                }
                 carChanges++;
                 return new MediaSession.MediaItemsWithStartPosition(CarLibrary.playable(s.group), s.index, s.position);
             }, main::post);

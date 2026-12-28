@@ -252,7 +252,9 @@ final class ResumeStore {
         }
         if (folder != null) {
             edit.putString("f:" + folder, finished(position, duration) && nextUri != null ? nextUri : uri);
-            edit.putString("last", folder);
+            if (!CarLibrary.isSample(folder)) {
+                edit.putString("last", folder); // 차에서 들은 샘플 트랙은 폰 앱이 열 마지막 폴더로 삼지 않는다.
+            }
         }
         edit.apply();
     }

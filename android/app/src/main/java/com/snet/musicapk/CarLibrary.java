@@ -45,6 +45,16 @@ final class CarLibrary {
     private static final long LIBRARY_MS = 120_000;
     /** 한 번에 보내는 양에 한도(256KB)가 있어 트랙이 많으면 뒤가 잘린다. 이보다 많으면 PART개씩 묶어 보여 준다. */
     private static final int MANY = 150, PART = 100;
+    /**
+     * 앱에 든 샘플 트랙(res/raw/daa_sample*.ogg, 직접 합성한 피아노 소리). 폰에 트랙이 없거나 폴더를 연결하지 않아
+     * 차 화면에 보일 것이 없을 때만 나온다. 안드로이드 오토 심사는 준비 없이 연결해 보므로 이것이 없으면 '콘텐츠를 불러오지 못함'으로 떨어진다.
+     */
+    static final String SAMPLE = "sample:";
+    private static final String[][] SAMPLES = {
+        { "daa_sample1", "샘플 트랙 1 · 아침", "75000" },
+        { "daa_sample2", "샘플 트랙 2 · 산책", "80000" },
+        { "daa_sample3", "샘플 트랙 3 · 밤", "90000" },
+    };
 
     static final class Track {
         String uri, title, shown, artist = "", dir = "";
@@ -253,7 +263,9 @@ final class CarLibrary {
     private Group open(String path) {
         Group g = null;
         try {
-            if (path.startsWith("pl:")) {
+            if (path.equals(SAMPLE)) {
+                return sample();
+            } else if (path.startsWith("pl:")) {
                 g = find(playlists(), path);
             } else if (path.startsWith("lib:album:")) {
                 g = find(albums(), path);
@@ -274,6 +286,24 @@ final class CarLibrary {
             return last != null && last.path.equals(path) ? last : null;
         }
         return g;
+    }
+
+    private Group sample() {
+        Group g = new Group(SAMPLE, "샘플 트랙");
+        g.artist = "DIV AUDIO APP";
+        for (String[] s : SAMPLES) {
+            Track t = new Track();
+            t.uri = "android.resource://" + context.getPackageName() + "/raw/" + s[0];
+            t.title = t.shown = s[1];
+            t.artist = g.artist;
+            t.duration = Long.parseLong(s[2]);
+            g.tracks.add(t);
+        }
+        return g;
+    }
+
+    static boolean isSample(@Nullable String path) {
+        return SAMPLE.equals(path);
     }
 
     @Nullable
@@ -307,16 +337,18 @@ final class CarLibrary {
         return -1;
     }
 
-    /** 마지막으로 듣던 목록과 위치. 앱이 꺼져 있을 때 차가 '재생'을 보내면 이것을 튼다. 아직 들은 것이 없으면 첫 작품을 튼다. */
-    @Nullable
+    /**
+     * 마지막으로 듣던 목록과 위치. 앱이 꺼져 있을 때 차가 '재생'을 보내면 이것을 튼다. 아직 들은 것이 없으면 첫 작품을,
+     * 폰에 트랙이 하나도 없으면 샘플 트랙을 튼다.
+     */
     Start last() {
         Group g = lastQueue();
         if (g == null) {
             List<Group> all = new ArrayList<>(playlists());
             all.addAll(albums());
-            g = all.isEmpty() ? null : all.get(0);
+            g = all.isEmpty() ? sample() : all.get(0);
         }
-        return g == null ? null : resumeAt(g);
+        return resumeAt(g);
     }
 
     /** 재생할 것이 없을 때 차 화면에 보일 말. 폰을 봐야 하는 일이면 세운 뒤에 하라고 함께 알린다. */
@@ -336,6 +368,12 @@ final class CarLibrary {
 
     private MediaItem connectTip() {
         return tip("폰에서 폴더를 연결해 주세요", "안전한 곳에 세운 뒤 앱을 열어 주세요");
+    }
+
+    /** 보일 것이 없는 탭: 바로 들어 볼 수 있는 샘플 트랙과, 내 트랙을 보려면 할 일 */
+    private void addEmpty(List<MediaItem> out, MediaItem tip) {
+        out.add(item("b" + SEP + SAMPLE, "샘플 트랙", "앱에 들어 있는 트랙 3개", icon(R.drawable.car_album), false, small(null)));
+        out.add(tip);
     }
 
     static boolean handles(MediaItem item) {
@@ -385,6 +423,9 @@ final class CarLibrary {
         Set<String> seen = new HashSet<>();
         List<Group> groups = new ArrayList<>(playlists());
         List<Group> albums = albums();
+        if (groups.isEmpty() && albums.isEmpty()) {
+            albums = java.util.Collections.singletonList(sample()); // 폰에 트랙이 없으면 샘플 트랙에서 찾는다.
+        }
         groups.addAll(albums);
         JSONArray recents = QueueStore.recents(context);
         for (int i = 0; i < recents.length(); i++) {
@@ -566,8 +607,7 @@ final class CarLibrary {
                 }
                 case FOLDERS: {
                     if (BuildConfig.STORE && TreeBrowser.roots(context).isEmpty()) {
-                        out.add(connectTip());
-                        break;
+                        break; // 아래에서 샘플 트랙과 폴더 연결 안내를 놓는다.
                     }
                     JSONArray favs = mirror.optJSONArray("favorites");
                     for (int i = 0; favs != null && i < favs.length(); i++) {
@@ -625,7 +665,7 @@ final class CarLibrary {
                         break;
                     }
                     String path = id.substring(2);
-                    if (path.startsWith("lib:") || path.startsWith("pl:")) {
+                    if (path.startsWith("lib:") || path.startsWith("pl:") || isSample(path)) {
                         Group g = open(path);
                         if (g != null) {
                             addTracks(out, g);
@@ -640,11 +680,16 @@ final class CarLibrary {
         }
         if (out.isEmpty()) {
             boolean unlinked = BuildConfig.STORE && TreeBrowser.roots(context).isEmpty();
-            out.add(unlinked && !id.equals(PLAYLISTS) ? connectTip()
+            MediaItem tip = unlinked && !id.equals(PLAYLISTS) ? connectTip()
                 : id.equals(RECENT) ? tip("아직 들은 작품이 없습니다", "폴더나 앨범에서 골라 들으면 여기에 나옵니다")
                 : id.equals(ALBUMS) ? tip("앨범이 없습니다", "폴더 탭에서 골라 주세요")
                 : id.equals(PLAYLISTS) ? tip("재생목록이 없습니다", "폰의 앱에서 만든 재생목록이 나옵니다")
-                : tip("재생할 트랙이 없습니다", "다른 폴더를 골라 주세요"));
+                : tip("재생할 트랙이 없습니다", "다른 폴더를 골라 주세요");
+            if (id.equals(RECENT) || id.equals(FOLDERS) || id.equals(ALBUMS) || id.equals(PLAYLISTS)) {
+                addEmpty(out, tip); // 탭이 비었으면 샘플 트랙을 함께 놓는다. 폴더 안이 빈 것은 안내만.
+            } else {
+                out.add(tip);
+            }
         }
         return out;
     }

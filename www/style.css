@@ -359,7 +359,7 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 input, textarea, button, select { font-family: inherit; }
 #excerptCanvas { max-width: min(100%, 42vh); margin: 10px auto; }
 .excerptOption { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex: none; }
-.excerptOption > span { flex: none; width: 28px; font-size: 12px; color: var(--dim); }
+.excerptOption > span { flex: none; width: 40px; font-size: 12px; color: var(--dim); }
 .excerptOption .chips { flex: 1; min-width: 0; flex-wrap: nowrap; }
 .excerptOption .chip { flex: 1 1 0; min-width: 0; height: 32px; padding: 0 6px; font-size: 12px; white-space: nowrap; }
 .chip:disabled { opacity: .35; }
@@ -448,7 +448,7 @@ input, textarea, button, select { font-family: inherit; }
   .list.grid { gap: 10px 8px; }
 }
 /* 크기·굵기: < 값 > 로 넘긴다. */
-.excerptOption > span.gap { margin-left: 4px; }
+.excerptOption > span.gap { width: 28px; margin-left: 4px; }
 .stepper { flex: 1 1 0; min-width: 0; display: flex; align-items: center; height: 32px; border-radius: 16px; background: rgba(var(--ink),.1); }
 .stepper button { flex: none; width: 36px; height: 32px; display: grid; place-items: center; border-radius: 16px; color: inherit; }
 .stepper button svg { width: 18px; height: 18px; }

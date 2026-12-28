@@ -29,7 +29,7 @@
     },
     // 블랙은 REAL_FRAG로 따로 그린다. 아래 값은 화면 색이 아니라 재질의 반사율이다(어두울수록 빛을 덜 되비친다).
     black: {
-      horse: [[.045, .04, .055], [.20, .20, .23], [.16, .13, .13], [.02, .018, .03], [0, 0, .005], [.60, .60, .64]], mane: [.030, .024, .022], saddle: [.085, .020, .020], hoof: [.060, .048, .038],
+      horse: [[.045, .04, .055], [.20, .20, .23], [.16, .13, .13], [.02, .018, .03], [0, 0, .005], [.60, .60, .64]], mane: [.030, .024, .022], saddle: [.115, .007, .009], hoof: [.060, .048, .038],
       paint: [[.125, .022, .022], [.105, .092, .076], [.070, .022, .022], [.085, .074, .060], [.075, .050, .036], [.070, .020, .020], [.050, .040, .034], [.115, .080, .056]],
       gold: [.42, .29, .15], bulb: [1, .56, .24], pile: [[.30, .285, .29], [.07, .065, .075]], turn: 46, gloom: 1,
     },
@@ -313,15 +313,15 @@ void main() {
     float grain = noise(vec3(o.x * 7., o.y * 60., o.z * 60.)), patchy = fbm(o * 5.), fine = noise(o * 21.);
     float worn = smoothstep(.16, .46, bend + .34 * (fine - .5) + .22 * (patchy - .5));                   // 손이 닿는 모서리부터 칠이 닳는다
     float chip = smoothstep(.665, .70, fbm(o * 11. + 4.));
-    base = mix(vec3(.0085, .0080, .0085), vec3(.026, .0235, .0225), patchy);
+    base = mix(vec3(.0058, .0054, .0058), vec3(.0175, .0158, .0152), patchy);
     base = mix(base, vec3(.004, .0035, .003), crackle(o) * .8);
     vec3 wood = mix(vec3(.050, .032, .021), vec3(.135, .094, .062), grain);
     base = mix(base, wood, max(chip * .9, worn * .62));
     rough = mix(.52 + .25 * patchy, .90, max(chip, worn * .7));
     vec3 hair = mane * mix(.35, 1.9, smoothstep(-.006, .006, cut)) * (.6 + .8 * patchy);
     base = mix(base, mix(hair, wood, worn * .45), k.x); rough = mix(rough, .62, k.x); ao *= 1. - k.x * .55 * smoothstep(.001, -.006, cut);
-    vec3 hide = saddle * (.45 + .9 * patchy) * mix(1., .55, smoothstep(.45, .7, fine));
-    base = mix(base, mix(hide, vec3(.115, .060, .040), worn * .6), k.y); rough = mix(rough, mix(.50, .80, patchy), k.y);
+    vec3 hide = saddle * (.55 + .75 * patchy) * mix(1., .6, smoothstep(.45, .7, fine)) * mix(1., .55, crackle(o * 1.3));
+    base = mix(base, mix(hide, vec3(.052, .014, .012), worn * .35), k.y); rough = mix(rough, mix(.42, .74, patchy), k.y);
     base = mix(base, hoof * (.4 + fine), k.z);
     float tarnish = smoothstep(.35, .7, fbm(o * 14.));
     base = mix(base, mix(gold * .14, vec3(.028, .020, .014), tarnish), steel); f0 = mix(f0, mix(gold * .8, vec3(.06, .045, .03), tarnish), steel); rough = mix(rough, mix(.34, .8, tarnish), steel);
@@ -333,7 +333,7 @@ void main() {
     base = vMat > 2.5 ? vec3(.030, .008, .010) : mix(vec3(.10, .075, .045), vec3(.045, .028, .018), rust);
     f0 = vMat > 2.5 ? vec3(.05) : vec3(.20, .15, .09) * (1. - .6 * rust); rough = .5 + .3 * rust; height = .006 * rust;
   } else if (vMat < 4.5) {                   // 변색된 놋쇠
-    float rust = smoothstep(.34, .66, fbm(o * vec3(7., 9., 7.)));
+    float rust = smoothstep(.28, .62, fbm(o * vec3(7., 9., 7.)) + .25 * (noise(o * 40.) - .5));
     base = mix(gold * .16, vec3(.030, .022, .016), rust);
     f0 = mix(gold * .75, vec3(.05, .04, .03), rust); rough = mix(.42, .85, rust); height = .004 * rust;
   } else if (vMat < 19.) {                   // 천과 칠한 나무
@@ -342,8 +342,9 @@ void main() {
     float r = length(o.xz), around = atan(o.x, o.z), dirt = fbm(o * 3.4), run = fbm(vec3(around * 26., o.y * 2.2, 3.));
     if (i < 2 && o.y > 1.) {                 // 천막: 올이 보이는 바랜 천, 빗물 자국
       float weave = noise(vec3(around * r * 95., o.y * 95., 0.));
-      base *= (.62 + .75 * dirt) * (.80 + .4 * weave) * mix(1., .52, smoothstep(.48, .72, run));
-      height = .0022 * weave + .02 * fbm(vec3(around * 9., o.y * 3., 1.)); rough = .97; f0 = vec3(.02);
+      float mold = smoothstep(.50, .78, fbm(o * 9. + 2.));
+      base *= (.36 + 1.25 * dirt) * (.66 + .7 * weave) * mix(1., .30, smoothstep(.45, .74, run)) * (1. - .55 * mold);
+      height = .0065 * weave + .040 * fbm(vec3(around * 9., o.y * 3., 1.)) + .004 * mold; rough = .97; f0 = vec3(.02);
     } else if (i == 7 && n.y > .5) {         // 바닥 널빤지
       float plank = o.x * 6.5, id = floor(plank), edge = abs(fract(plank) - .5), g = noise(vec3(o.x * 70., o.z * 4. + id * 9., id));
       float gap = smoothstep(.455, .49, edge);
@@ -352,10 +353,13 @@ void main() {
       ao *= .35 + .65 * smoothstep(.62, 1.05, r);
       for (int k = 0; k < ${HORSES}; k++) { float a = float(k) * ${(TAU / HORSES).toFixed(5)}; vec2 d = o.xz - ${ORBIT} * vec2(sin(a), cos(a)), q = vec2(dot(d, vec2(cos(a), -sin(a))), dot(d, vec2(sin(a), cos(a)))); ao *= 1. - .6 * exp(-q.x * q.x * 7. - q.y * q.y * 34.); }
     } else {                                 // 칠한 나무: 때가 흘러내리고 칠이 일어났다
-      float chip = smoothstep(.61, .64, fbm(vec3(around * 9., o.y * 7., r * 5.) + float(i) * 5.)), g = noise(vec3(around * 14., o.y * 80., r * 8.));
-      base *= (.55 + .8 * dirt) * mix(1., .45, smoothstep(.45, .72, run));
+      float chip = smoothstep(.56, .59, fbm(vec3(around * 9., o.y * 7., r * 5.) + float(i) * 5.)), g = noise(vec3(around * 14., o.y * 80., r * 8.));
+      float grime = smoothstep(.40, .80, fbm(o * 13. + 7.));
+      base *= (.30 + 1.4 * dirt) * mix(1., .28, smoothstep(.42, .72, run)) * (.68 + .64 * g) * (1. - .5 * grime);
       base = mix(base, vec3(.060, .044, .032) * (.4 + .9 * g), chip);
-      height = .0030 * g * chip - .002 * chip + .003 * dirt; rough = mix(.66, .93, max(chip, dirt));
+      float crack = crackle(o * .8);
+      base = mix(base, base * .25, crack);
+      height = .010 * g * chip - .0065 * chip + .011 * dirt + .0030 * g - .0035 * crack + .003 * grime; rough = mix(.58, .95, max(chip, dirt));
       if (i == 4) ao *= .75;
     }
   } else if (vMat < 89.) {                   // 전구
@@ -526,6 +530,34 @@ void main() {
       s.face(to([0, 0, -depth]), to(b), to(a), mat);
     }
   }
+  // 돌려 깎은 모양: prof는 아래에서 위로 [높이, 반지름]. 점 사이는 부드럽게 잇는다.
+  function lathe(s, prof, mat) {
+    const at = t => {
+      const k = Math.min(prof.length - 2, Math.floor(t)), f = t - k, P = i => prof[Math.max(0, Math.min(prof.length - 1, i))];
+      return [0, 1].map(j => { const a = P(k - 1)[j], b = P(k)[j], c = P(k + 1)[j], d = P(k + 2)[j]; return b + .5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a))); });
+    };
+    s.grid((prof.length - 1) * 4, 20, (u, v) => { const [y, r] = at(u * (prof.length - 1)); return { p: round(Math.max(r, .0015), y, v * TAU) }; }, mat);
+  }
+  // 바깥선 poly(반시계 방향)를 앞뒤로 depth만큼 두께가 있는 판으로. 앞뒤 면은 귀 자르기로 나눈다.
+  function extrude(s, poly, depth, mat) {
+    const n = poly.length, left = [...poly.keys()], tris = [];
+    const turn = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const inside = (p, a, b, c) => turn(a, b, p) > 0 && turn(b, c, p) > 0 && turn(c, a, p) > 0;
+    while (left.length > 3) {
+      let cut = false;
+      for (let k = 0; k < left.length; k++) {
+        const i = left[(k + left.length - 1) % left.length], j = left[k], l = left[(k + 1) % left.length];
+        if (turn(poly[i], poly[j], poly[l]) <= 0) continue;
+        if (left.some(m => m !== i && m !== j && m !== l && inside(poly[m], poly[i], poly[j], poly[l]))) continue;
+        tris.push([i, j, l]); left.splice(k, 1); cut = true; break;
+      }
+      if (!cut) break;
+    }
+    tris.push(left.slice(0, 3));
+    const at = (i, z) => [poly[i][0], poly[i][1], z];
+    for (const [a, b, c] of tris) { s.face(at(a, depth), at(b, depth), at(c, depth), mat); s.face(at(a, -depth), at(c, -depth), at(b, -depth), mat); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; s.face(at(i, depth), at(i, -depth), at(j, -depth), mat); s.face(at(i, depth), at(j, -depth), at(j, depth), mat); }
+  }
   const five = (R, r) => Array.from({ length: 10 }, (_, i) => { const a = i * TAU / 10, k = i % 2 ? r : R; return [-Math.sin(a) * k, Math.cos(a) * k]; });
 
   // 함께 도는 것: 지붕, 장식판, 천장, 기둥, 무대
@@ -649,8 +681,8 @@ void main() {
         return { vao, count: s.index.length, unpack: 1 };
       };
       const all = carousel(), star = shape();
-      gem(star, five(.25, .112), .075, 1, p => p);
-      for (const z of [1, -1]) star.ball([0, 0, z * .05], .06, 3);
+      // 꼭대기 장식: 돌려 깎은 놋쇠 첨탑(받침 고리, 항아리, 양파 모양 꼭지, 바늘)
+      lathe(star, [[-.20, .028], [-.13, .028], [-.125, .044], [-.105, .044], [-.095, .026], [-.06, .024], [-.05, .036], [-.04, .036], [-.03, .026], [-.01, .050], [.02, .062], [.05, .052], [.07, .026], [.08, .032], [.09, .032], [.10, .018], [.12, .040], [.15, .048], [.18, .034], [.20, .012], [.22, .007], [.27, .002]], GOLD);
       const ground = shape();
       ground.grid(12, 64, (u, v) => ({ p: round(2.9 - 1.6 * u, FLOOR - .47, v * TAU), n: [0, 1, 0] }), 90);
       parts = { all: upload(all), stand: upload(stand()), star: upload(star), ground: upload(ground) };

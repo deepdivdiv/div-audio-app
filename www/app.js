@@ -1932,6 +1932,7 @@
       pressTimer = setTimeout(() => {
         if (moved || id === null) return;
         id = null;
+        dropReleaseClick(); // 손을 떼며 방금 연 메뉴의 항목이 눌리지 않게
         if (navigator.vibrate) navigator.vibrate(12);
         const a = shelf.items[shelfSel()];
         if (a) libMenu('album', a, paintShelfInfo, () => { $('shelfRow').textContent = ''; shelf.nodes.clear(); shelfLayout(true); });
@@ -1961,7 +1962,8 @@
       const hit = e.target.closest && e.target.closest('.cd');
       if (!hit) return;
       const i = Number(hit.dataset.i);
-      if (i === shelfSel()) shelfOpen(); else shelfGo(i);
+      // 손을 떼는 순간 목록을 열면, 뒤따르는 click이 손가락 아래에 새로 뜬 트랙 줄을 눌러 그 트랙이 재생된다. 그 click을 버린다.
+      if (i === shelfSel()) { dropReleaseClick(); shelfOpen(); } else shelfGo(i);
     };
     stage.addEventListener('pointerup', end);
     stage.addEventListener('pointercancel', end);
@@ -2014,6 +2016,7 @@
     sheetColl = coll; sheetMode = 'coll'; collBack = null;
     renderSheet();
     show('sheet');
+    $('sheetList').scrollTop = 0; // 목록 화면은 북마크 리스트 등과 함께 쓰여서, 직전에 보던 스크롤 위치가 남아 있다.
   }
 
   // ---- 재생목록 ----
@@ -3480,7 +3483,10 @@
   const EXCERPT_SIZES = [0.7, 0.85, 1, 1.15, 1.3];
   const EXCERPT_WEIGHTS = [['얇게', 300], ['보통', 400], ['중간', 500], ['굵게', 600], ['아주 굵게', 800]];
   const EXCERPT_ALIGNS = [['왼쪽', 'left'], ['가운데', 'center'], ['오른쪽', 'right']];
+  // 메모의 줄 간격(글자 크기의 배수). 3단계가 예전과 같은 1.5다.
+  const EXCERPT_LINES = [['좁게', 1.2], ['조금 좁게', 1.35], ['보통', 1.5], ['조금 넓게', 1.7], ['넓게', 1.9]];
   const excerptWeightIndex = () => { const i = EXCERPT_WEIGHTS.findIndex(w => w[1] === prefs.excerptWeight); return i < 0 ? 3 : i; };
+  const excerptLineIndex = () => { const i = EXCERPT_LINES.findIndex(l => l[1] === prefs.excerptLine); return i < 0 ? 2 : i; };
   // 예전 선택(기본/시스템 글꼴)은 프리텐다드로 시작한다.
   const excerptFont = () => (prefs.exFont === 'ridi' ? 'ridi' : prefs.exFont === 'system' && systemFontLoaded ? 'system' : 'pretendard');
   const excerptAlign = () => (EXCERPT_ALIGNS.some(a => a[1] === prefs.exAlign) ? prefs.exAlign : 'left');
@@ -3490,6 +3496,7 @@
     weight: excerptFont() === 'ridi' ? 400 : EXCERPT_WEIGHTS[excerptWeightIndex()][1],
     scale: EXCERPT_SIZES[(prefs.excerptSize || 3) - 1] || 1,
     align: excerptAlign(),
+    line: EXCERPT_LINES[excerptLineIndex()][1],
   });
 
   // 구성(위에서 아래로): 북마크 메모(크게) → '파일명 | 00:00'(밝게) → 아티스트(흐리게). 묶음 전체를 세로 가운데에 둔다.
@@ -3526,14 +3533,14 @@
     const fit = text => { // 들어가는 가장 큰 글자 크기. 가장 작게 해도 넘치면 0
       for (let s = maxSize; ; s = Math.max(s - 4, minSize)) {
         ctx.font = `${wt} ${s}px ${F}`;
-        if (!text || wrapText(ctx, text, W).length * s * 1.5 <= room) return s;
+        if (!text || wrapText(ctx, text, W).length * s * st.line <= room) return s;
         if (s <= minSize) return 0;
       }
     };
     let size = fit(memo);
     if (!size) { memo = raw; size = fit(raw) || minSize; } // 대사를 떼어 넘치면 붙여서 다 보여 주는 쪽을 고른다
     ctx.font = `${wt} ${size}px ${F}`;
-    const lineHeight = size * 1.5, maxLines = Math.max(1, Math.floor(room / lineHeight));
+    const lineHeight = size * st.line, maxLines = Math.max(1, Math.floor(room / lineHeight));
     const lines = memo ? wrapMemo(ctx, memo, W, maxLines) : [];
     const block = (lines.length ? lines.length * lineHeight + gap : 0) + metaH;
     let y = (S - block) / 2;
@@ -3550,11 +3557,17 @@
     const name = fitLine(ctx, m.title, W - timeW - barGap * 2 - barW);
     const nameW = ctx.measureText(name).width, total = nameW + barGap * 2 + barW + timeW;
     const lx = st.align === 'center' ? (S - total) / 2 : st.align === 'right' ? S - P - total : P;
+    const tx = lx + nameW + barGap * 2 + barW;
     ctx.fillStyle = 'rgba(255,255,255,.92)';
     ctx.fillText(name, lx, y);
-    ctx.fillText(time, lx + nameW + barGap * 2 + barW, y);
+    ctx.fillText(time, tx, y);
+    // 막대는 글자가 실제로 그려진 범위의 가운데에 둔다. 글자 칸(em)으로 어림하면 숫자보다 아래로 처지고,
+    // 자간 때문에 왼쪽 여백과 오른쪽 여백도 달라진다.
+    const nm = ctx.measureText(name), tm = ctx.measureText(time);
+    const top = -tm.actualBoundingBoxAscent, bottom = tm.actualBoundingBoxDescent; // 시간 숫자 기준. 이름의 _ 같은 글자는 아래로 내려가 기준으로 쓰지 않는다.
+    const barH = bottom - top, barX = (lx + nm.actualBoundingBoxRight + tx - tm.actualBoundingBoxLeft) / 2 - barW / 2;
     ctx.fillStyle = 'rgba(255,255,255,.32)';
-    ctx.fillRect(lx + nameW + barGap, y + metaSize * 0.2, barW, metaSize * 0.74);
+    ctx.fillRect(barX, y + (top + bottom) / 2 - barH / 2, barW, barH);
     y += metaSize * 1.25 + metaGap;
     // 아티스트: 흐리게, 얇게
     if (artist) {
@@ -3631,6 +3644,8 @@
     stepper($('excerptSize'), String(size), size - 1, EXCERPT_SIZES.length, i => { prefs.excerptSize = i + 1; savePrefs(); redrawExcerpt(); });
     if (ridi) stepper($('excerptWeight'), '한 가지', 0, 1, () => {});
     else stepper($('excerptWeight'), EXCERPT_WEIGHTS[wi][0], wi, EXCERPT_WEIGHTS.length, i => { prefs.excerptWeight = EXCERPT_WEIGHTS[i][1]; savePrefs(); redrawExcerpt(); });
+    const li = excerptLineIndex();
+    stepper($('excerptLine'), EXCERPT_LINES[li][0], li, EXCERPT_LINES.length, i => { prefs.excerptLine = EXCERPT_LINES[i][1]; savePrefs(); redrawExcerpt(); });
     const bgs = $('excerptBgs'); bgs.textContent = '';
     const art = el('button', 'chip' + (excerptImage ? '' : ' on'), excerptArt ? '앨범아트' : '기본 배경');
     art.onclick = () => { setExcerptImage(null); redrawExcerpt(); };
