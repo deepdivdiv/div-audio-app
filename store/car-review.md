@@ -34,6 +34,15 @@ The app plays the user's own audio files. To play your own files, open the app o
 | SA-1, ST-1, AD-1, NA-1 | 움직이는 화면, 흐르는 글자, 광고, 광고 알림 없음(화면은 구글이 그린다) |
 | EP-1 설명대로 동작 | 폰에 트랙이 없으면 샘플 트랙 3개(`res/raw/daa_sample*.ogg`)를 보이고 튼다. 파일을 못 열면 까닭을 차 화면에 보인다 |
 
+## 원스토어 검증
+
+기준: https://onestore-dev.gitbook.io/dev/docs/review/android-auto-review-guideline
+2.7.1(28)은 "[MEDIA_PLAY_FROM_SEARCH] 명령어 입력 시 해당 앱이 목록에 나타나지 않음"으로 반려됐다(2026-12-29). 올리기 전에 아래를 확인한다.
+
+- [ ] `adb shell am start -a android.media.action.MEDIA_PLAY_FROM_SEARCH`를 넣으면 앱 고르는 창에 앱이 나온다
+- [ ] 고르면 10초 안에 재생된다(트랙이 없는 폰은 샘플 트랙)
+- [ ] 폰을 보라는 안내에 앱 이름과 '안전한 곳에 세운 뒤'가 함께 있다
+
 ## 직접 확인(실제 차나 DHU)
 
 - [ ] 탭 4개와 아이콘, 표지가 보인다

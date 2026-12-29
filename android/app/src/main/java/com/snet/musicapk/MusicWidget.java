@@ -1,6 +1,7 @@
 package com.snet.musicapk;
 
 import android.app.PendingIntent;
+import android.app.SearchManager;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
 import android.content.BroadcastReceiver;
@@ -23,6 +24,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.util.ArrayMap;
 import android.util.SizeF;
 import android.view.View;
@@ -56,6 +58,8 @@ public final class MusicWidget {
     static volatile boolean pendingPlay = false;
     /** 알림·퀵패널의 미디어 카드를 눌러 앱이 열렸으면 재생 화면을 보여 준다. */
     static volatile boolean pendingPlayer = false;
+    /** 다른 앱이나 음성 비서가 '찾아서 틀기'로 앱을 열었으면 그 말. 찾을 말 없이 틀라고만 했으면 빈 글자. */
+    static volatile String pendingSearch;
 
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService artWorker = Executors.newSingleThreadExecutor();
@@ -509,6 +513,23 @@ public final class MusicWidget {
             pendingPlayer = true;
             intent.removeExtra(EXTRA_PLAYER);
         }
+        // 최근 앱에서 다시 열면 예전 인텐트가 그대로 온다. 그때는 다시 찾지 않는다.
+        if (intent != null && MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH.equals(intent.getAction())
+            && (intent.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
+            pendingSearch = searchText(intent);
+        }
+    }
+
+    private static String searchText(Intent intent) {
+        for (String key : new String[] {
+            SearchManager.QUERY, MediaStore.EXTRA_MEDIA_TITLE, MediaStore.EXTRA_MEDIA_ALBUM, MediaStore.EXTRA_MEDIA_ARTIST
+        }) {
+            String text = intent.getStringExtra(key);
+            if (text != null && !text.trim().isEmpty()) {
+                return text.trim();
+            }
+        }
+        return "";
     }
 
     /** 미디어 세션이 '이 앱 열기'로 쓰는 인텐트. 재생 화면으로 연다. */

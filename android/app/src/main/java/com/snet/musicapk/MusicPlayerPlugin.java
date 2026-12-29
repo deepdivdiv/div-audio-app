@@ -1461,11 +1461,36 @@ public class MusicPlayerPlugin extends Plugin {
         call.resolve(result);
     }
 
-    /** 위젯에서 누른 북마크와 '재생' 요청을 가져간다. */
+    /** 차에서 말로 찾을 때와 같은 길(PlaybackService의 onSetMediaItems)로 찾아서 튼다. */
+    private void playSearch(String query) {
+        controllerFuture.addListener(
+            () -> {
+                if (controller == null) {
+                    return;
+                }
+                controller.setMediaItem(new MediaItem.Builder()
+                    .setRequestMetadata(new MediaItem.RequestMetadata.Builder().setSearchQuery(query).build())
+                    .build());
+                controller.prepare();
+                controller.play();
+            },
+            ContextCompat.getMainExecutor(getContext())
+        );
+    }
+
+    /** 위젯에서 누른 북마크와 '재생' 요청, 찾아서 틀라는 부탁을 가져간다. */
     @PluginMethod
     public void takeWidget(PluginCall call) {
         try {
-            call.resolve(JSObject.fromJSONObject(MusicWidget.take(getContext())));
+            JSObject out = JSObject.fromJSONObject(MusicWidget.take(getContext()));
+            // 화면이 마지막 목록을 되살린 뒤에 찾아야 찾은 목록이 덮이지 않는다. 그래서 여기서 튼다.
+            String search = MusicWidget.pendingSearch;
+            MusicWidget.pendingSearch = null;
+            out.put("search", search != null);
+            call.resolve(out);
+            if (search != null) {
+                playSearch(search);
+            }
         } catch (JSONException e) {
             call.reject(e.getMessage());
         }

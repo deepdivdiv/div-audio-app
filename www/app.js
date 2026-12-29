@@ -2069,7 +2069,7 @@
     if (plPick && !list.length) plPick = null;
     ul.classList.toggle('picking', !!plPick);
     renderPlPickBar();
-    $('libCount').textContent = `재생목록 ${list.length}개` + (plPick ? '' : list.length ? ' · 꾹 눌러 여러 개 선택' : '');
+    $('libCount').textContent = `재생목록 ${list.length}개` + (plPick ? '' : list.length ? ' · 꾹 눌러 끌면 순서 변경, 떼면 선택' : '');
     const add = row({ tile: 'plus', name: '새 재생목록', onTap: () => createPlaylist(p => { renderPlaylists(); const c = playlistCollection(p); openCollection(c); openPicker(c); }) });
     add.classList.add('newRow');
     if (!plPick) ul.append(add);
@@ -2085,7 +2085,8 @@
         ul.append(li);
         continue;
       }
-      onLongPress(li, () => { if (!plPick) startPlPick(p.id); });
+      li.classList.add('plRow');
+      holdSort(li, 'libList', (from, to) => movePlaylist(p.id, to), () => { if (!plPick) startPlPick(p.id); });
       li.append(action('more', '재생목록 메뉴', () => openPlaylistMenu(p)));
       if (folder && folder.path === plPath(p.id)) li.classList.add('on');
       ul.append(li);
@@ -2240,45 +2241,96 @@
     grip.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
       e.preventDefault(); e.stopPropagation();
-      const ul = $(listId), rows = [...ul.querySelectorAll('li.plRow')], from = rows.indexOf(li);
-      const step = li.getBoundingClientRect().height + 2, startY = e.clientY, startScroll = ul.scrollTop;
-      let to = from, raf = 0, lastY = e.clientY;
       grip.setPointerCapture(e.pointerId);
-      li.classList.add('dragging');
-      const layout = () => {
-        const dy = lastY - startY + ul.scrollTop - startScroll;
-        to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
-        li.style.transform = `translateY(${dy}px)`;
-        rows.forEach((r, k) => {
-          if (r === li) return;
-          r.style.transform = from < k && k <= to ? `translateY(${-step}px)` : to <= k && k < from ? `translateY(${step}px)` : '';
-        });
-      };
-      // 목록 위아래 끝에 가까우면 저절로 스크롤한다.
-      const edge = () => {
-        const r = ul.getBoundingClientRect();
-        const v = lastY < r.top + 48 ? -10 : lastY > r.bottom - 48 ? 10 : 0;
-        if (v) { ul.scrollTop += v; layout(); }
-        raf = requestAnimationFrame(edge);
-      };
-      raf = requestAnimationFrame(edge);
-      const move = ev => { lastY = ev.clientY; layout(); };
+      const sort = startSort(li, listId, e.clientY, onDrop);
+      const move = ev => sort.move(ev.clientY);
       const end = () => {
-        cancelAnimationFrame(raf);
         grip.removeEventListener('pointermove', move);
         grip.removeEventListener('pointerup', end);
         grip.removeEventListener('pointercancel', end);
-        li.classList.remove('dragging');
-        for (const r of rows) r.style.transform = '';
-        if (to !== from) {
-          const keep = ul.scrollTop;
-          onDrop(from, to);
-          ul.scrollTop = keep;
-        }
+        sort.end(true);
       };
       grip.addEventListener('pointermove', move);
       grip.addEventListener('pointerup', end);
       grip.addEventListener('pointercancel', end);
+    });
+  }
+  function startSort(li, listId, startY, onDrop) {
+    const ul = $(listId), rows = [...ul.querySelectorAll('li.plRow')], from = rows.indexOf(li);
+    const step = li.getBoundingClientRect().height + 2, startScroll = ul.scrollTop;
+    let to = from, raf = 0, lastY = startY;
+    li.classList.add('dragging');
+    const layout = () => {
+      const dy = lastY - startY + ul.scrollTop - startScroll;
+      to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+      li.style.transform = `translateY(${dy}px)`;
+      rows.forEach((r, k) => {
+        if (r === li) return;
+        r.style.transform = from < k && k <= to ? `translateY(${-step}px)` : to <= k && k < from ? `translateY(${step}px)` : '';
+      });
+    };
+    // 목록 위아래 끝에 가까우면 저절로 스크롤한다. 아직 끌지 않았으면 끝에 있는 줄을 눌러도 움직이지 않는다.
+    const edge = () => {
+      const r = ul.getBoundingClientRect();
+      const v = lastY === startY ? 0 : lastY < r.top + 48 ? -10 : lastY > r.bottom - 48 ? 10 : 0;
+      if (v) { ul.scrollTop += v; layout(); }
+      raf = requestAnimationFrame(edge);
+    };
+    raf = requestAnimationFrame(edge);
+    return {
+      move(y) { lastY = y; layout(); },
+      end(drop) {
+        cancelAnimationFrame(raf);
+        li.classList.remove('dragging');
+        for (const r of rows) r.style.transform = '';
+        if (!drop || to === from) return;
+        const keep = ul.scrollTop;
+        onDrop(from, to);
+        ul.scrollTop = keep;
+      },
+    };
+  }
+  // 줄을 꾹 눌러 끌면 순서를 바꾸고, 끌지 않고 떼면 onHold를 부른다. 누르기 전에 움직이면 스크롤이다.
+  function holdSort(li, listId, onDrop, onHold) {
+    let timer = 0, sort = null, id = null, sx = 0, sy = 0, moved = false;
+    const wait = () => { clearTimeout(timer); timer = 0; li.classList.remove('pressing'); };
+    const finish = ok => {
+      wait();
+      if (!sort) return;
+      const s = sort; sort = null;
+      s.end(ok && moved);
+      if (ok && !moved && onHold) onHold();
+    };
+    li.addEventListener('pointerdown', e => {
+      if (e.button > 0 || sort || e.target.closest('.act, .grip')) return;
+      id = e.pointerId; sx = e.clientX; sy = e.clientY; moved = false;
+      wait();
+      li.classList.add('pressing');
+      timer = setTimeout(() => {
+        wait();
+        dropReleaseClick();
+        if (navigator.vibrate) navigator.vibrate(12);
+        try { li.setPointerCapture(id); } catch (err) { /* 이미 끝난 터치 */ }
+        sort = startSort(li, listId, sy, onDrop);
+      }, 400);
+    });
+    li.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      if (!sort) { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) wait(); return; }
+      e.stopPropagation(); // 끄는 동안 탭 넘기기나 뒤로 밀기가 함께 움직이지 않게 한다.
+      if (!moved && Math.abs(e.clientY - sy) < 8) return;
+      moved = true;
+      sort.move(e.clientY);
+    });
+    li.addEventListener('pointerup', e => { if (e.pointerId === id) finish(true); });
+    li.addEventListener('pointercancel', e => { if (e.pointerId === id) finish(false); });
+    li.addEventListener('pointerleave', () => { if (!sort) wait(); });
+    // 잡은 뒤에는 목록 스크롤과 당겨서 새로고침이 터치를 가져가지 않게 한다.
+    li.addEventListener('touchmove', e => { if (sort) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); } }, { passive: false });
+    // 폰의 길게 누르기 메뉴는 막고, 마우스 오른쪽 단추는 꾹 눌렀다 뗀 것과 같게 한다.
+    li.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      if (!sort && !timer && onHold && e.pointerType !== 'touch' && !e.target.closest('.act')) onHold();
     });
   }
   // ---- 재생목록 안에서 찾아 넣기 ----
@@ -3055,10 +3107,12 @@
   }
 
   // 차 화면에서 다른 폴더나 앨범을 골랐으면 폰 화면도 그 목록으로 맞춘다. 재생은 건드리지 않는다.
-  let carSeen = 0;
-  async function followCar(path) {
+  // open: 다른 앱이나 음성 비서가 찾아서 틀라고 했을 때. 찾은 목록의 재생 화면까지 보여 준다.
+  let carSeen = 0, searchOpen = false;
+  async function followCar(path, open) {
     const f = await (/^(lib|pl):/.test(path) ? collectionByPath(path) : listDir(path)).catch(() => null);
-    if (f && f.tracks.length) await openFolder(f, undefined, undefined, false, true);
+    if (f && f.tracks.length) await openFolder(f, undefined, undefined, false, !open);
+    else if (open) toast('샘플 트랙을 재생합니다. 알림창에서 멈출 수 있습니다.');
   }
   // quiet: 보던 화면을 그대로 두고 재생 목록만 바꾼다.
   async function openFolder(f, startIndex, startPos, autoplay, quiet) {
@@ -3238,8 +3292,10 @@
     if (path) return shortPath(path) || folderPath;
     return (zipInfo.get(folderPath) || {}).name || '위치를 알 수 없는 ZIP';
   }
+  // 메모의 줄바꿈은 살린다. 둘째 줄부터는 들여 써서, 다시 들여올 때 앞 메모에 이어지는 줄인 것을 안다.
+  const MEMO_INDENT = '    ';
   function exportLine(m) {
-    const memo = (m.memo || '').replace(/\s*\n\s*/g, ' ').trim();
+    const memo = (m.memo || '').trim().split(/\r?\n/).map((l, i) => (i && l.trim() ? MEMO_INDENT : '') + l.trimEnd()).join('\n');
     return [m.title, fmt(m.position), ...(memo ? [memo] : [])].join(' / ');
   }
   // 폴더별로 묶어 폴더 이름순, 그 안은 파일명·시간순.
@@ -4221,43 +4277,58 @@
     const first = lines.find(l => l.trim());
     const single = first && first.trim().match(/^\[(\d+(?::\d+){1,2})\]$/);
     if (single) {
-      const body = lines.map(l => l.trim()).filter(Boolean).slice(1);
-      if (!body.length || !currentFolder) throw new Error('folder');
-      return [{ folder: currentFolder, label: '', uri: '', title: body[body.length - 1], position: parseTime(single[1]), memo: body.slice(0, -1).join('\n') }];
+      const body = lines.slice(lines.indexOf(first) + 1).join('\n').trim().split('\n').map(l => l.trimEnd());
+      if (!body[0] || !currentFolder) throw new Error('folder');
+      return [{ folder: currentFolder, label: '', uri: '', title: body[body.length - 1].trim(), position: parseTime(single[1]), memo: body.slice(0, -1).join('\n').trim() }];
     }
     const out = [];
-    let group = null;
+    let group = null, blank = 0;
+    // 메모의 둘째 줄부터. 사이에 있던 빈 줄도 되살린다.
+    const more = text => { const last = out[out.length - 1]; last.memo += '\n'.repeat(last.memo ? blank + 1 : 0) + text; blank = 0; };
     for (const raw of lines) {
       const line = raw.trim();
-      if (!line) continue;
+      if (!line) { blank++; continue; }
+      if (out.length && raw.startsWith(MEMO_INDENT)) { more(raw.slice(MEMO_INDENT.length).trimEnd()); continue; }
       const header = line.match(/^\[(.+)\]$/);
-      if (header) { group = header[1]; continue; }
+      if (header) { group = header[1]; blank = 0; continue; }
       const m = line.match(/^(.+?) \/ (\d+(?::\d+){1,2})(?: \/ (.*))?$/);
+      // 파일을 직접 고치며 엔터로 나눈 줄도 앞 메모에 잇는다. 첫 줄부터 형식이 다르면 북마크 파일이 아니다.
+      if (!m && out.length) { more(line); continue; }
       if (!m) throw new Error('format');
+      blank = 0;
       const home = group || currentFolder;
       if (!home) throw new Error('folder');
       out.push({ folder: home, label: group || '', uri: '', title: m[1], position: parseTime(m[2]), memo: m[3] || '' });
     }
     return out;
   }
+  // 예전에 내보낸 텍스트는 메모의 줄바꿈이 빈칸으로 바뀌어 있다. 줄바꿈만 다른 메모는 같은 메모로 본다.
+  const flatMemo = m => (m.memo || '').replace(/\s+/g, ' ').trim();
+  const memoLines = m => (m.memo || '').trim().split('\n').length;
+  // 돌려주는 값: added 새로 넣은 수, fixed 이미 있던 북마크에 줄바꿈을 되살린 수
   function mergeMarks(incoming) {
     const all = marks();
-    const key = m => [shortPath(m.label || m.folder), m.title, Math.round(m.position / 1000), (m.memo || '').trim()].join('\u0000');
-    const seen = new Set(all.flatMap(m => [key(m), key({ ...m, label: '' })]));
-    let added = 0;
+    const key = m => [shortPath(m.label || m.folder), m.title, Math.round(m.position / 1000), flatMemo(m)].join('\u0000');
+    const seen = new Map(all.flatMap(m => [[key(m), m], [key({ ...m, label: '' }), m]]));
+    let added = 0, fixed = 0;
     for (const m of incoming) {
-      if (seen.has(key(m)) || seen.has(key({ ...m, label: '' }))) continue;
-      seen.add(key(m));
-      all.push({ ...m, id: Date.now() + '-' + Math.random().toString(36).slice(2, 9) });
+      const have = seen.get(key(m)) || seen.get(key({ ...m, label: '' }));
+      if (have) {
+        if (memoLines(m) > memoLines(have)) { have.memo = m.memo; fixed++; }
+        continue;
+      }
+      const fresh = { ...m, id: Date.now() + '-' + Math.random().toString(36).slice(2, 9) };
+      seen.set(key(m), fresh);
+      all.push(fresh);
       added++;
     }
     save('bookmarks', all);
-    return added;
+    return { added, fixed };
   }
   // 경로가 다른 곳에서 만든 북마크는 지금 목록에 보이지 않는다. 사용자가 허락하면 시간과 메모만 살려 곡에 다시 붙인다.
   // 흔한 파일 이름이 다른 폴더의 곡에 잘못 붙을 수 있어서 자동으로 붙이지 않고 묻는다.
   function attachMark(all, m, t) {
-    const same = x => x !== m && x.uri === t.uri && Math.round(x.position / 1000) === Math.round(m.position / 1000) && (x.memo || '').trim() === (m.memo || '').trim();
+    const same = x => x !== m && x.uri === t.uri && Math.round(x.position / 1000) === Math.round(m.position / 1000) && flatMemo(x) === flatMemo(m);
     if (all.some(same)) { all.splice(all.indexOf(m), 1); return; }
     Object.assign(m, { folder: t.dir || folder.path, label: '', uri: t.uri, title: t.title, duration: t.duration });
   }
@@ -4303,7 +4374,7 @@
   const fitsIn = (m, t) => !t.duration || m.position <= t.duration;
   function relinkMarks(incoming) {
     if (!folder) return { linked: 0, tooLong: 0 };
-    const key = m => [m.title, Math.round(m.position / 1000), (m.memo || '').trim()].join('\u0000');
+    const key = m => [m.title, Math.round(m.position / 1000), flatMemo(m)].join('\u0000');
     const wanted = new Set(incoming.map(key)), all = marks();
     // 폴더 표시가 없는 파일은 지금 폴더 소속으로 들어오므로 곡까지 찾아야 찾은 것이다.
     const lost = all.filter(m => wanted.has(key(m)) && !(belongsTo(m, folder) && trackIndexOf(m) >= 0));
@@ -4331,9 +4402,9 @@
       const list = text.trim().startsWith('{') ? fromBackup(JSON.parse(text)) : fromText(text, folder && folder.path);
       if (!list.length) throw new Error('format');
       await locateZips(marks());
-      const added = mergeMarks(list), skipped = list.length - added;
+      const { added, fixed } = mergeMarks(list), skipped = list.length - added - fixed;
       const { linked, tooLong } = relinkMarks(list);
-      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (linked ? ` ${linked}개는 트랙에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 트랙 길이를 넘어서 연결하지 않았습니다.` : ''));
+      toast(`북마크 ${added}개를 가져왔습니다.` + (skipped ? ` (중복 ${skipped}개 제외)` : '') + (fixed ? ` ${fixed}개는 메모의 줄바꿈을 되살렸습니다.` : '') + (linked ? ` ${linked}개는 트랙에 다시 연결했습니다.` : '') + (tooLong ? ` ${tooLong}개는 트랙 길이를 넘어서 연결하지 않았습니다.` : ''));
       if (!$('sheet').hidden) renderSheet();
       if (browsing && !$('folders').hidden) renderBrowser();
     } catch (e) {
@@ -4436,7 +4507,7 @@
           localStorage.setItem(k, JSON.stringify(merged));
           delete logMonths[k.slice(5)]; // 화면이 들고 있던 달 기록은 다시 읽는다.
         } else if (k === 'bookmarks') {
-          marksAdded = mergeMarks(fromBackup({ type: 'bookmarks', bookmarks: JSON.parse(v) }));
+          marksAdded = mergeMarks(fromBackup({ type: 'bookmarks', bookmarks: JSON.parse(v) })).added;
         } else {
           localStorage.setItem(k, v);
         }
@@ -4585,7 +4656,7 @@
   };
   $('markSearch').onkeydown = e => { if (e.key === 'Enter') $('markSearch').blur(); };
 
-  // ---- 북마크 여러 개 골라 이미지로 ----
+  // ---- 북마크 여러 개 골라 이미지로 내보내거나 삭제 ----
   // 꾹 누르거나 '선택'을 누르면 시작한다. 검색어나 거르기를 바꿔도 고른 것은 남아서 여러 작품에서 모을 수 있다.
   let markPick = null; // 고른 북마크 id: Set
   function redrawMarks() { const keep = $('sheetList').scrollTop; renderSheet(); $('sheetList').scrollTop = keep; }
@@ -4602,8 +4673,8 @@
     $('markPickBar').hidden = !on;
     $('markPickOn').hidden = on;
     if (!on) return;
-    $('markPickCount').textContent = markPick.size ? `${markPick.size}개 선택` : '북마크를 누르세요';
-    $('markPickGo').disabled = !markPick.size;
+    $('markPickCount').textContent = `${markPick.size}개`;
+    $('markPickGo').disabled = $('markPickDelete').disabled = !markPick.size;
     $('markPickAll').textContent = pickedAll() ? '선택 해제' : '모두 선택';
   }
   $('markPickOn').onclick = () => startMarkPick();
@@ -4612,6 +4683,16 @@
     const off = pickedAll();
     for (const m of markShown) if (off) markPick.delete(m.id); else markPick.add(m.id);
     redrawMarks();
+  };
+  $('markPickDelete').onclick = () => {
+    const gone = marks().filter(m => markPick.has(m.id));
+    if (!gone.length) return;
+    // 거르기를 바꾸면 고른 것이 화면에 안 보일 수 있어서 함께 알린다.
+    const shown = new Set(markShown.map(m => m.id)), unseen = gone.filter(m => !shown.has(m.id)).length;
+    if (!confirm(`북마크 ${gone.length}개를 삭제할까요?` + (unseen ? `\n지금 화면에 보이지 않는 ${unseen}개도 함께 삭제됩니다.` : ''))) return;
+    save('bookmarks', marks().filter(m => !markPick.has(m.id)));
+    stopMarkPick();
+    toast(`북마크 ${gone.length}개를 삭제했습니다.`, '되돌리기', () => { save('bookmarks', [...marks(), ...gone]); if (!$('sheet').hidden) renderSheet(); });
   };
   $('markPickGo').onclick = async () => {
     const list = marks().filter(m => markPick.has(m.id));
@@ -4649,7 +4730,7 @@
       // 재생목록: 손잡이를 끌어 순서를 바꾸고, 휴지통으로 뺀다.
       if (c.playlist) {
         $('btnCollMarks').hidden = $('btnCollMenu').hidden = false;
-        if (c.tracks.length > 1) $('sheetPath').textContent += ' · ⠿ 끌어서 순서 변경';
+        if (c.tracks.length > 1) $('sheetPath').textContent += ' · 꾹 눌러 끌어서 순서 변경';
         $('sheetEmpty').textContent = '비어 있는 재생목록입니다.';
         const add = row({ tile: 'plus', name: '트랙 추가', sub: '검색해서 넣기', onTap: () => openPicker(c) });
         add.classList.add('newRow');
@@ -4672,10 +4753,12 @@
           grip.innerHTML = ICONS.grip;
           grip.setAttribute('aria-label', '끌어서 순서 바꾸기');
           li.append(grip);
-          sortable(li, grip, 'sheetList', (from, to) => {
+          const drop = (from, to) => {
             updatePlaylist(c.playlist, x => { const [m] = x.tracks.splice(from, 1); x.tracks.splice(to, 0, m); });
             renderSheet();
-          });
+          };
+          sortable(li, grip, 'sheetList', drop);
+          holdSort(li, 'sheetList', drop);
           if (folder && folder.path === c.path) li.dataset.uri = t.uri;
           if (folder && folder.path === c.path && track() && track().uri === t.uri) li.classList.add('on');
           ul.append(li);
@@ -4975,6 +5058,7 @@
       toast(`위젯·알림창에서 추가한 북마크 ${list.length}개를 저장했습니다.`);
       if (!$('sheet').hidden) renderSheet();
     }
+    if (r.search) searchOpen = true;
     if (r.play && folder && !playing) B.play();
     // 알림·퀵패널의 미디어 카드로 열었으면 재생 화면으로 간다.
     if (r.player && folder) {
@@ -5244,6 +5328,16 @@
   }
   $('artHideToggle').onclick = () => setArtHidden(!prefs.hideArt);
   setArtHidden(prefs.hideArt);
+  // 앨범아트 질감: 재생 화면의 앨범아트에 얹는 입자·빛·그늘(LP는 광택·소리골). 끄면 원본 그대로 보인다. 모양은 theme.css의 html.noArtFx.
+  function setArtFx(on) {
+    prefs.artFx = !!on;
+    savePrefs();
+    document.documentElement.classList.toggle('noArtFx', !prefs.artFx);
+    $('artFxToggle').classList.toggle('on', prefs.artFx);
+    $('artFxToggle').setAttribute('aria-checked', prefs.artFx);
+  }
+  $('artFxToggle').onclick = () => setArtFx(!prefs.artFx);
+  setArtFx(prefs.artFx !== false);
   // 앨범아트가 없을 때 보여 줄 그림: 음표(기본) 또는 고른 이미지. 고른 이미지는 512px로 줄여 저장한다.
   function renderNoArtChips() {
     const box = $('noArtChips');
@@ -5794,7 +5888,9 @@
   B.onState(s => {
     if (uiReady && s.car && s.car !== carSeen) {
       carSeen = s.car;
-      if (s.folder && (!folder || folder.path !== s.folder)) { followCar(s.folder); return; }
+      const open = searchOpen; searchOpen = false;
+      if (s.folder && (!folder || folder.path !== s.folder)) { followCar(s.folder, open); return; }
+      if (open) show('player');
     }
     // 목록을 바꾸는 순간 이전 목록의 상태가 늦게 도착해도 새 폴더에 섞이지 않게 한다.
     if (folder && s.uri && (folder.tracks[s.index] || {}).uri !== s.uri) return;
@@ -5913,5 +6009,6 @@
     if (granted) { start(restored); return; }
     uiReady = true;
     if (libTab !== 'folder') setTab(libTab); else showAccess();
+    takeWidget();
   });
 })();

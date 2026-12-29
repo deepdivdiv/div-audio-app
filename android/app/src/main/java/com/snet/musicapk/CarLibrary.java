@@ -354,10 +354,10 @@ final class CarLibrary {
     /** 재생할 것이 없을 때 차 화면에 보일 말. 폰을 봐야 하는 일이면 세운 뒤에 하라고 함께 알린다. */
     String emptyReason() {
         if (BuildConfig.STORE && TreeBrowser.roots(context).isEmpty()) {
-            return "연결한 폴더가 없습니다. 안전한 곳에 세운 뒤 폰에서 앱을 열어 폴더를 연결해 주세요.";
+            return "연결한 폴더가 없습니다. 안전한 곳에 세운 뒤 폰에서 DIV AUDIO APP을 열어 폴더를 연결해 주세요.";
         }
         return library().length() == 0 && lastQueue() == null
-            ? "재생할 트랙이 없습니다. 안전한 곳에 세운 뒤 폰에서 앱을 열어 확인해 주세요."
+            ? "재생할 트랙이 없습니다. 안전한 곳에 세운 뒤 폰에서 DIV AUDIO APP을 열어 확인해 주세요."
             : "이 트랙을 찾지 못했습니다. 다른 트랙을 골라 주세요.";
     }
 
@@ -367,7 +367,7 @@ final class CarLibrary {
     }
 
     private MediaItem connectTip() {
-        return tip("폰에서 폴더를 연결해 주세요", "안전한 곳에 세운 뒤 앱을 열어 주세요");
+        return tip("폰에서 폴더를 연결해 주세요", "안전한 곳에 세운 뒤 DIV AUDIO APP을 열어 주세요");
     }
 
     /** 보일 것이 없는 탭: 바로 들어 볼 수 있는 샘플 트랙과, 내 트랙을 보려면 할 일 */
