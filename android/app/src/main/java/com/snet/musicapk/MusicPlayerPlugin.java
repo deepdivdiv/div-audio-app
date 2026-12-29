@@ -26,6 +26,9 @@ import android.provider.Settings;
 import android.util.Base64;
 import android.view.Window;
 import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.view.WindowCompat;
@@ -47,6 +50,13 @@ import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.ClearTokenRequest;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.ApiException;
+import com.google.android.gms.common.api.CommonStatusCodes;
+import com.google.android.gms.common.api.Scope;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -56,6 +66,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -79,12 +90,16 @@ public class MusicPlayerPlugin extends Plugin {
 
     private static final long TICK_MS = 500;
     private static final int THUMB_SIZE = 144;
+    private static final String DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.appdata";
     private static final int MAX_IMPORT_BYTES = 10 * 1024 * 1024;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService thumbs = Executors.newFixedThreadPool(2);
     private final ExecutorService beats = Executors.newSingleThreadExecutor();
     private final ExecutorService waves = Executors.newSingleThreadExecutor();
+    private final ExecutorService ids = Executors.newSingleThreadExecutor();
+    private ActivityResultLauncher<IntentSenderRequest> cloudLogin;
+    private PluginCall cloudCall;
     private volatile String waveUri; // 마지막으로 파형을 물은 트랙. 바뀌면 재던 것을 그만둔다.
     private ListenableFuture<MediaController> controllerFuture;
     private MediaController controller;
@@ -116,6 +131,7 @@ public class MusicPlayerPlugin extends Plugin {
     public void load() {
         current = new java.lang.ref.WeakReference<>(this);
         dropDriveAccess();
+        cloudLogin = getBridge().registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), this::cloudPicked);
         SessionToken token = new SessionToken(getContext(), new ComponentName(getContext(), PlaybackService.class));
         controllerFuture = new MediaController.Builder(getContext(), token).buildAsync();
         controllerFuture.addListener(
@@ -139,6 +155,7 @@ public class MusicPlayerPlugin extends Plugin {
         beats.shutdownNow();
         waveUri = null;
         waves.shutdownNow();
+        ids.shutdownNow();
         if (controllerFuture != null) {
             MediaController.releaseFuture(controllerFuture);
         }
@@ -248,13 +265,14 @@ public class MusicPlayerPlugin extends Plugin {
     @PluginMethod
     public void setTheme(PluginCall call) {
         boolean dark = Boolean.TRUE.equals(call.getBoolean("dark", true));
+        boolean statusDark = Boolean.TRUE.equals(call.getBoolean("statusDark", dark)); // 기록 탭은 밝은 테마에서도 상태바 뒤에 앨범아트가 온다.
         int color = Color.parseColor(call.getString("color", "#000000"));
         getActivity().runOnUiThread(() -> {
             Window window = getActivity().getWindow();
             window.getDecorView().setBackgroundColor(color);
             getBridge().getWebView().setBackgroundColor(color);
             WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(window, window.getDecorView());
-            bars.setAppearanceLightStatusBars(!dark);
+            bars.setAppearanceLightStatusBars(!statusDark);
             bars.setAppearanceLightNavigationBars(!dark);
             call.resolve();
         });
@@ -1127,6 +1145,107 @@ public class MusicPlayerPlugin extends Plugin {
                 call.reject("파일을 읽지 못했습니다.");
             }
         }).start();
+    }
+
+    /** 트랙들의 소리 지문. 읽지 못한 트랙은 빠진다. */
+    @PluginMethod
+    public void audioIds(PluginCall call) {
+        JSArray uris = call.getArray("uris", new JSArray());
+        ids.execute(() -> {
+            JSObject out = new JSObject();
+            for (int i = 0; i < uris.length(); i++) {
+                String uri = uris.optString(i);
+                try {
+                    String id = AudioId.of(getContext(), Uri.parse(uri));
+                    if (id != null) {
+                        out.put(uri, id);
+                    }
+                } catch (Exception ignored) {
+                    // 지워졌거나 권한이 없는 파일이다.
+                }
+            }
+            call.resolve(new JSObject().put("ids", out));
+        });
+    }
+
+    // ---- 북마크 연동: 구글 로그인 ----
+    // 로그인 화면과 계정은 구글 플레이 서비스가 맡고, 앱은 드라이브의 앱 전용 칸만 쓰는 짧은 허가(토큰)를 받는다.
+    // 허가를 쓰려면 Google Cloud에 이 패키지와 서명이 등록되어 있어야 한다(store/google-login.md).
+
+    @PluginMethod
+    public void cloudReady(PluginCall call) {
+        call.resolve(new JSObject().put("ready", BuildConfig.CLOUD));
+    }
+
+    /** interactive가 아니면 창을 띄우지 않고, 허가가 필요하면 login 오류로 답한다. choose면 계정을 다시 고른다. */
+    @PluginMethod
+    public void cloudToken(PluginCall call) {
+        boolean interactive = Boolean.TRUE.equals(call.getBoolean("interactive", false));
+        AuthorizationRequest.Builder request = AuthorizationRequest.builder()
+            .setRequestedScopes(Collections.singletonList(new Scope(DRIVE_SCOPE)));
+        if (Boolean.TRUE.equals(call.getBoolean("choose", false))) {
+            request.setPrompt(AuthorizationRequest.Prompt.SELECT_ACCOUNT);
+        }
+        Identity.getAuthorizationClient(getActivity()).authorize(request.build())
+            .addOnSuccessListener(result -> {
+                if (!result.hasResolution()) {
+                    sendToken(call, result);
+                } else if (!interactive || result.getPendingIntent() == null) {
+                    call.reject("login");
+                } else {
+                    cloudCall = call;
+                    cloudLogin.launch(new IntentSenderRequest.Builder(result.getPendingIntent().getIntentSender()).build());
+                }
+            })
+            .addOnFailureListener(e -> call.reject(cloudError(e), e instanceof ApiException ? String.valueOf(((ApiException) e).getStatusCode()) : null));
+    }
+
+    private void cloudPicked(ActivityResult result) {
+        PluginCall call = cloudCall;
+        cloudCall = null;
+        if (call == null) {
+            return;
+        }
+        if (result.getData() == null) {
+            call.reject("cancelled");
+            return;
+        }
+        try {
+            sendToken(call, Identity.getAuthorizationClient(getActivity()).getAuthorizationResultFromIntent(result.getData()));
+        } catch (ApiException e) {
+            call.reject(cloudError(e), String.valueOf(e.getStatusCode()));
+        }
+    }
+
+    private static void sendToken(PluginCall call, AuthorizationResult result) {
+        if (result.getAccessToken() == null || !result.getGrantedScopes().contains(DRIVE_SCOPE)) {
+            call.reject("scope"); // 동의 화면에서 드라이브 칸을 체크하지 않았다.
+            return;
+        }
+        call.resolve(new JSObject().put("token", result.getAccessToken()));
+    }
+
+    private static String cloudError(Exception e) {
+        int code = e instanceof ApiException ? ((ApiException) e).getStatusCode() : 0;
+        switch (code) {
+            case CommonStatusCodes.CANCELED:
+            case 12501: // 로그인 창을 닫음
+                return "cancelled";
+            case CommonStatusCodes.NETWORK_ERROR:
+                return "offline";
+            case CommonStatusCodes.DEVELOPER_ERROR:
+                return "unregistered";
+            default:
+                return "google";
+        }
+    }
+
+    /** 기한이 지난 토큰을 버려 다음에 새로 받게 한다. */
+    @PluginMethod
+    public void cloudClear(PluginCall call) {
+        Identity.getAuthorizationClient(getActivity())
+            .clearToken(ClearTokenRequest.builder().setToken(call.getString("token", "")).build())
+            .addOnCompleteListener(t -> call.resolve());
     }
 
     @PluginMethod

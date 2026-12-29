@@ -38,6 +38,24 @@
         onMarksAdded: cb => native.addListener('marksAdded', cb),
         // 안드로이드 오토의 차 화면에 보일 재생목록, 즐겨찾기, 앨범 표지
         syncCar: data => native.syncCar(data),
+        // 소리 지문 { uri: id }. 이름, 폴더, 태그가 달라도 소리가 같으면 같다.
+        audioIds: uris => native.audioIds({ uris }).then(r => r.ids),
+        // 북마크 연동: 구글 로그인은 네이티브가, 드라이브와 주고받기는 여기서 한다.
+        cloud: {
+          token: '',
+          ready: () => native.cloudReady().then(r => r.ready),
+          async connect() { this.token = (await native.cloudToken({ interactive: true, choose: true })).token; },
+          async disconnect() { if (this.token) await native.cloudClear({ token: this.token }).catch(() => {}); this.token = ''; },
+          async request({ method, path, type, body }) {
+            for (let tries = 0; ; tries++) {
+              if (!this.token) this.token = (await native.cloudToken({ interactive: false })).token;
+              const r = await fetch('https://www.googleapis.com' + path, { method, body, headers: { Authorization: 'Bearer ' + this.token, ...(type ? { 'Content-Type': type } : {}) } });
+              if (r.status !== 401 || tries) return { status: r.status, text: await r.text() };
+              await native.cloudClear({ token: this.token }).catch(() => {}); // 한 시간이 지난 토큰
+              this.token = '';
+            }
+          },
+        },
       } : {}),
       saveText: (name, text) => native.saveText({ name, text }),
       shareText: (title, text) => native.shareText({ title, text }),
@@ -57,7 +75,7 @@
       skipTo: (index, position) => native.skipTo({ index, position }),
       setSpeed: speed => native.setSpeed({ speed }),
       setEq: (enabled, gains) => native.setEq({ enabled, gains }),
-      setTheme: (dark, color) => native.setTheme({ dark, color }),
+      setTheme: (dark, color, statusDark = dark) => native.setTheme({ dark, color, statusDark }), // statusDark: 상태바 뒤가 어두운지(글자를 희게)
       // 앨범아트 숨기기: 알림·잠금화면의 앨범아트도 흐리게
       setHideArt: hide => native.setHideArt({ hide }),
       widgetPrefs: prefs => native.widgetPrefs(prefs),

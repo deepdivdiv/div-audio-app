@@ -97,7 +97,7 @@ public class MusicPlayerPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDel
         let color = UIColor(hex: call.getString("color", "#000000"))
         onMain {
             if let vc = self.bridge?.viewController as? MainViewController {
-                vc.lightContent = dark
+                vc.lightContent = call.getBool("statusDark", dark)
                 vc.view.backgroundColor = color
                 vc.setNeedsStatusBarAppearanceUpdate()
             }

@@ -22,6 +22,8 @@
 
 <!-- 파일 탐색 화면 -->
 <section id="folders" class="screen">
+  <!-- 기록 탭의 배경: 가장 많이 들은 트랙의 앨범아트가 상태바·제목·탭 뒤까지 이어진다 -->
+  <div id="heroBack" class="heroBack" aria-hidden="true"><img id="heroArt" alt=""></div>
   <header class="bar icons">
     <button id="btnUp" class="icon" aria-label="상위 폴더" hidden><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <h1 id="browseTitle" class="ellipsis"></h1>
@@ -74,13 +76,34 @@
     <div id="railHint" class="railHint" hidden></div>
   </div>
   <div id="histWrap" class="histWrap" hidden>
-    <div class="calHead">
-      <button id="calPrev" class="icon" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      <h2 id="calTitle"></h2>
-      <button id="calNext" class="icon" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="m8.5 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <section id="histHero" class="histHero" aria-label="월말 정산">
+      <div class="heroTop">
+        <button id="calPrev" class="icon" aria-label="이전 달"><svg viewBox="0 0 24 24"><path d="M15.5 4 7.5 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <h2 id="calTitle"></h2>
+        <button id="calNext" class="icon" aria-label="다음 달"><svg viewBox="0 0 24 24"><path d="m8.5 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <span class="spacer"></span>
+        <button id="heroShare" class="icon" aria-label="정산 이미지로 저장·공유"><svg viewBox="0 0 24 24"><path d="M12 15V4M7.5 8 12 3.5 16.5 8M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <div class="heroSum">
+        <small id="heroLabel"></small>
+        <b id="heroTime"></b>
+        <span id="heroLine"></span>
+      </div>
+      <button id="heroTrack" class="heroTrack">
+        <span class="text"><small>1위 · 가장 많이 들은 트랙</small><b id="heroName" class="ellipsis"></b><span id="heroSub" class="ellipsis"></span></span>
+        <svg class="heroPlay" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15L19.5 12z" fill="currentColor"/></svg>
+      </button>
+    </section>
+    <button id="archiveGo" class="archiveGo" hidden>
+      <span class="archHead"><span class="text"><b>내 기록보관함</b><span id="archiveSub" class="sub ellipsis"></span></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span id="archiveCovers" class="archCovers" aria-hidden="true"></span>
+    </button>
+    <ul id="histTop" class="list noRail"></ul>
+    <div id="calCard" class="calCard">
+      <h3 class="calName">날짜별 기록<small>날짜를 누르면 그날 들은 트랙</small></h3>
+      <div class="calWeek" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
+      <div id="calGrid" class="calGrid"></div>
     </div>
-    <div class="calWeek" aria-hidden="true"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
-    <div id="calGrid" class="calGrid"></div>
     <ul id="histList" class="list noRail"></ul>
   </div>
   <div id="libEmpty" class="access" hidden>
@@ -260,6 +283,22 @@
       <button id="eqReset" class="textBtn">초기화</button>
     </div>
 
+    <div id="cloudBox" hidden>
+      <h2 class="sec">북마크 연동</h2>
+      <div class="panel">
+        <button id="cloudLogin" class="linkRow">구글 계정으로 로그인</button>
+        <div id="cloudOn" hidden>
+          <div class="setLabel">구글 계정 <span id="cloudWho" class="setValue"></span></div>
+          <p id="cloudState" class="setNote" role="status"></p>
+          <button id="cloudNow" class="linkRow gap">지금 맞추기</button>
+          <button id="cloudGet" class="linkRow">다른 기기의 북마크 가져오기</button>
+          <button id="cloudOff" class="linkRow">이 기기 연결 끊기</button>
+          <button id="cloudWipe" class="linkRow danger">드라이브에 올린 북마크 지우기</button>
+        </div>
+        <p class="setNote">폰과 PC에서 같은 계정으로 로그인하면 북마크가 서로 오갑니다. 파일 이름이나 폴더가 달라도 소리가 같으면 같은 트랙으로 알아봅니다. 북마크는 내 구글 드라이브의 앱 전용 공간에만 저장되고 개발자는 받지 않습니다. 오디오 파일은 올리지 않습니다.</p>
+      </div>
+    </div>
+
     <div id="autoBox" hidden>
       <h2 class="sec">자동 백업</h2>
       <div class="panel">
@@ -420,6 +459,18 @@
       <button id="markEdit">수정</button>
       <button id="markDelete" class="danger">삭제</button>
     </div>
+  </div>
+</div>
+
+<!-- 다른 기기의 북마크 가져오기 -->
+<div id="cloudMenu" class="dim bottom" hidden>
+  <div class="infoPanel" role="dialog" aria-label="다른 기기의 북마크 가져오기">
+    <div class="infoHead">
+      <div class="text"><div class="name">다른 기기의 북마크 가져오기</div><div id="cloudSub" class="sub ellipsis"></div></div>
+      <button id="cloudClose" class="act" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div id="cloudList" class="cloudList"></div>
+    <button id="cloudTake" class="cta">가져오기</button>
   </div>
 </div>
 
@@ -638,6 +689,7 @@
 <script src="spell.js"></script>
 <script src="dial.js"></script>
 <script src="carousel.js"></script>
+<script src="sync.js"></script>
 <script src="bridge.js"></script>
 <script src="app.js"></script>
 </body>

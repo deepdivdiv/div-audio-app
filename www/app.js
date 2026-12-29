@@ -21,6 +21,7 @@
   let carTimer = 0;
   const save = (k, v) => {
     localStorage.setItem(k, JSON.stringify(v));
+    if (k === 'bookmarks') marksSaved();
     if (CAR_KEYS.includes(k) && B.syncCar) { clearTimeout(carTimer); carTimer = setTimeout(sendCar, 1000); }
   };
   // 차에서는 앱 화면 없이 재생 서비스만 켜질 수 있어서, 화면에만 저장된 것을 네이티브에 넘겨 둔다.
@@ -39,6 +40,10 @@
   const DIAL_POINTS = 150, DIAL_KEEP = 200;
   const dial = { waves: load('waves', {}), asked: new Set(), acc: 'hsl(35 14% 78%)', held: null, heldAll: null, drawn: '', knob: false, raw: null, uri: null, marks: [] };
   const marks = () => load('bookmarks', []);
+  // 북마크 연동(아래 '북마크 연동')이 켜져 있을 때만 쓴다. 트랙 주소 → 소리 지문
+  let markSync = null, marksSaved = () => {};
+  const soundOf = new Map(Object.entries(load('sync.sounds', {})));
+  const sameSound = (t, m) => !!m.fp && !!markSync && soundOf.has(t.uri) && markSync.canon(soundOf.get(t.uri)) === markSync.canon(m.fp);
 
   // ---- 시간 ----
   const pad = n => String(n).padStart(2, '0');
@@ -116,6 +121,7 @@
       const coll = await collectionByPath(ui.coll).catch(() => null);
       if (coll) { openCollection(coll); if (ui.sheetMode === 'collMarks') openSheet('collMarks'); return; }
     }
+    if (ui.screen === 'sheet' && ui.sheetMode === 'archive') { openArchive(); return; }
     if (ui.screen === 'sheet' && ui.sheetMode && ui.sheetMode !== 'coll' && ui.sheetMode !== 'collMarks' && folder) { openSheet(ui.sheetMode); return; }
     if (libTab === 'folder') {
       if (!(await browse(ui.path || '')) && ui.path) await browse('');
@@ -391,6 +397,7 @@
   // 음표 하나. 목록·달력·재생 화면·정산 이미지에서 같이 쓴다. (위젯은 res/drawable/wg_note.xml)
   const NOTE = 'M10.9 2.4a1 1 0 0 1 2 0V19.3h-2zM3.3 19.3a4.8 3.4 0 1 1 9.6 0a4.8 3.4 0 1 1 -9.6 0zM11.5 1.9c.9 2.6 3.2 3.8 5.4 5.2c2.3 1.5 3.5 3.8 3.1 6.4c-.3 1.8-1.2 3.3-2.1 4.3c-.5.6-1.5.4-1.6-.4c0-.3.1-.6.3-.8c.8-1 1.3-2.3 1.1-3.5c-.4-2.1-2.4-3.6-5.2-3.8z';
   const ICONS = {
+    cloud: '<svg viewBox="0 0 24 24"><path d="M7 18.5a4.2 4.2 0 0 1-.6-8.36A5.8 5.8 0 0 1 17.6 9.3a4.6 4.6 0 0 1 .4 9.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 12v8M9 17l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     // 유리 폴더: 뒷판(fdB) · CD(fdP) · 반투명한 앞판(fdF). 평소에는 닫혀 있고, 누르는 중·재생 중·선택됨이면 앞판이 앞으로 열리고 CD가 올라온다(theme.css '유리 폴더').
     folder: '<svg viewBox="0 0 48 48"><path class="fdB" d="M5 12.5A5.5 5.5 0 0 1 10.5 7h8.2c1.7 0 3.3.7 4.5 1.9l1.5 1.5c1 1 2.3 1.6 3.8 1.6h9A5.5 5.5 0 0 1 43 17.5V35.5A5.5 5.5 0 0 1 37.5 41h-27A5.5 5.5 0 0 1 5 35.5z" fill="url(#fdBack)"/><g class="fdP"><g class="fdSpin"><circle cx="25" cy="17.5" r="13" fill="url(#fdDisc)"/><g clip-path="url(#fdClip)"><image class="fdArt" x="12" y="4.5" width="26" height="26" preserveAspectRatio="xMidYMid slice"/></g></g><path d="M25 17.5L29.02 5.14A13 13 0 0 1 33.70 7.84z" fill="#fff" opacity="0.6"/><path d="M25 17.5L12.78 21.95A13 13 0 0 1 12.03 16.59z" fill="#fff" opacity="0.5"/><circle cx="25" cy="17.5" r="12.6" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width=".8"/><circle cx="25" cy="17.5" r="4.6" fill="#fff" fill-opacity=".75"/><circle cx="25" cy="17.5" r="2.1" fill="#6d7688"/></g><path class="fdF" d="M5 21.5C5 18.48 7.47 16 10.5 16L37.5 16C40.52 16 43 18.48 43 21.5L43 35.5C43 38.52 40.52 41 37.5 41L10.5 41C7.47 41 5 38.52 5 35.5Z" fill="url(#fdFront)" stroke="url(#fdEdge)" stroke-width="1"/></svg>',
     zip: '<svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M10 4v2h2v2h-2v2h2v2h-2v3h2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>',
@@ -634,6 +641,8 @@
     // 재생목록의 북마크 리스트는 그 재생목록으로 돌아간다.
     if (sheetMode === 'collMarks' && sheetColl) { sheetMode = 'coll'; renderSheet(); rememberUi(); return; }
     if (sheetMode === 'coll' && collBack === 'favs') { collBack = null; openSheet('favs'); return; }
+    if (sheetMode === 'coll' && collBack === 'archive') { collBack = null; openSheet('archive'); $('sheetList').scrollTop = arch.top; return; }
+    if (sheetMode === 'archive') { show('folders'); if (libTab !== 'history' || $('histWrap').hidden) setTab('history'); return; }
     if (sheetMode === 'coll') {
       show('folders');
       if (playlistsShown()) { const keep = $('libList').scrollTop; renderPlaylists(); $('libList').scrollTop = keep; }
@@ -729,6 +738,7 @@
     ul.textContent = '';
     ul.classList.toggle('picking', !!picking);
     renderPickBar();
+    if (!picking && r.tracks.length) cloudRow(ul, r);
     for (const d of r.dirs) {
       const li = row({ tile: 'folder', name: d.name, sub: d.count ? `트랙 ${d.count}개` : '', onTap: () => (picking ? togglePick(d, li) : browse(d.path)) });
       if (picking) {
@@ -2573,13 +2583,232 @@
       b.append(el('span', 'num', String(d)));
       grid.append(b);
     }
+    renderHero(st);
+    paintArchiveGo();
+    renderHistTop(st);
     renderHistList(st);
+    measureHero();
   }
-  const RECENT_FOLDED = 3;
-  let recentOpen = false;
+  // 맨 위 정산 카드. 그 달에 가장 많이 들은 트랙의 앨범아트를 배경에 꽉 채운다.
+  let heroUri = null, chartGrown = '';
+  async function heroCover(uri) {
+    if (heroUri === uri) return; // 듣는 동안 30초마다 다시 그려도 그림은 깜빡이지 않는다.
+    heroUri = uri;
+    const img = $('heroArt');
+    img.classList.remove('on');
+    const url = uri && await B.getThumb(uri, 900).catch(() => null);
+    if (heroUri !== uri) return; // 그사이 달을 넘겼다.
+    if (!url) { heroUri = null; img.removeAttribute('src'); return; }
+    img.onload = () => img.classList.add('on');
+    img.src = url;
+  }
+  function renderHero(st) {
+    const m = histMonth.getMonth() + 1, top = st.songs[0];
+    $('histHero').classList.toggle('none', !top);
+    $('heroShare').hidden = $('heroTrack').hidden = !top;
+    $('heroLabel').textContent = `${m}월 정산`;
+    const time = $('heroTime'); time.textContent = '';
+    // 숫자는 크게, 단위는 작게
+    if (top) for (const [, n, unit] of P.duration(st.seconds).matchAll(/(\d+)(\D+)/g)) time.append(n, el('i', '', unit.trim()));
+    $('heroLine').textContent = top ? `${st.dayCount}일 동안 트랙 ${st.songs.length}개를 들었습니다` : '이 달에는 들은 기록이 없습니다.';
+    heroCover(top ? top.uri : null);
+    if (!top) return;
+    $('heroName').textContent = top.t || '제목 없음';
+    $('heroSub').textContent = `${top.n}회 · ${P.duration(top.s)} · ${L.label(top.al)}`;
+    $('heroTrack').onclick = () => playLogged(top);
+  }
+  // 배경(#heroBack)은 제목·탭 뒤에서 시작해 정산 글자와 함께 올라간다. 아래 끝이 탭에 닿으면 사라지고 제목이 원래 색으로 돌아온다.
+  let heroH = 0, heroOver = false;
+  function measureHero() {
+    const back = $('heroBack'), shown = historyShown() && !document.documentElement.classList.contains('eink');
+    if (shown) {
+      const head = $('histWrap').getBoundingClientRect().top - $('folders').getBoundingClientRect().top;
+      heroH = $('histHero').offsetHeight;
+      back.style.height = head + heroH + 'px';
+      $('folders').style.setProperty('--headH', head + 'px');
+    }
+    moveHero(shown);
+  }
+  function moveHero(shown = historyShown() && !document.documentElement.classList.contains('eink')) {
+    const y = $('histWrap').scrollTop, over = shown && y < heroH - (document.documentElement.classList.contains('light') ? 6 : 66), f = $('folders');
+    if (shown) $('heroBack').style.transform = `translateY(${-Math.min(y, heroH)}px)`;
+    f.classList.toggle('scrolled', y > 4);
+    if (over === heroOver) return;
+    heroOver = over;
+    f.classList.toggle('overArt', over);
+    tellTheme();
+  }
+  $('histWrap').addEventListener('scroll', () => moveHero(), { passive: true });
+  new ResizeObserver(measureHero).observe($('histHero'));
+  new ResizeObserver(measureHero).observe($('histWrap'));
+  for (const id of ['histWrap', 'folders']) new MutationObserver(measureHero).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+  // 앨범아트가 상태바 뒤에 있는 동안에는 밝은 테마에서도 상태바 글자를 희게 한다.
+  function tellTheme() {
+    const theme = THEMES[document.documentElement.dataset.theme] || THEMES.black;
+    B.setTheme(!!theme.dark, theme.bg, !!theme.dark || heroOver).catch(() => {});
+  }
+  $('heroShare').onclick = () => openRecap(monthNow(), histMonth.getFullYear(), histMonth.getMonth());
+  // ---- 내 기록보관함(기록 탭의 정산 바로 아래에서 들어간다) ----
+  // 지금까지 들은 작품을 모두 모은다. 들은 시간과 날짜는 재생 기록에서, 전체 중 들은 만큼은 이어 듣기 위치에서 계산한다.
+  const arch = { show: 'all', sort: 'recent', top: 0 };
+  const ARCH_SORTS = { recent: '최근 들은 순', long: '오래 들은 순', name: '이름순' };
+  function archiveItems() {
+    const map = new Map();
+    for (const mk of new Set([...logKeys().map(k => k.slice(5)), ...Object.keys(logMonths)])) {
+      const [y, m] = mk.split('-').map(Number);
+      for (const [dd, day] of Object.entries(monthData(mk))) {
+        for (const [uri, e] of Object.entries(day)) {
+          if (e.s < P.MIN_SEC) continue;
+          const name = L.label(e.al), at = new Date(y, m - 1, Number(dd)).getTime();
+          const x = map.get(name) || { name, artist: e.ar, s: 0, uris: new Set(), first: at, last: at, seen: 0, best: null };
+          x.s += e.s; x.uris.add(uri);
+          x.first = Math.min(x.first, at); x.last = Math.max(x.last, at);
+          x.seen = Math.max(x.seen, e.l || at);
+          if (!x.best || e.s > x.best.s) x.best = { uri, ...e };
+          map.set(name, x);
+        }
+      }
+    }
+    const items = [...map.values()];
+    if (library) {
+      // 기록에는 앨범 이름만 있다. 이름이 같은 앨범이 여럿이면 들은 트랙이 든 쪽, 그다음 아티스트가 같은 쪽을 고른다.
+      const byName = new Map(), byTitle = new Map();
+      for (const g of L.albums(library)) byName.set(g.name, [...(byName.get(g.name) || []), g]);
+      for (const m of marks()) byTitle.set(m.title, [...(byTitle.get(m.title) || []), m]);
+      for (const x of items) {
+        const same = byName.get(x.name) || [];
+        const g = x.g = same.find(g => g.tracks.some(t => x.uris.has(t.uri))) || same.find(g => g.artist === L.label(x.artist)) || same[0];
+        if (!g) continue;
+        x.total = g.tracks.reduce((n, t) => n + (t.duration || 0), 0);
+        x.pct = pctOf(g.tracks.reduce((n, t) => n + heardOf(t), 0), x.total);
+        x.marks = g.tracks.reduce((n, t) => n + (byTitle.get(t.title) || []).filter(m => sameTrack(t, m)).length, 0);
+      }
+    }
+    return items.sort((p, q) => q.seen - p.seen);
+  }
+  // 정산 아래의 입구. 최근 들은 작품의 표지를 나란히 보여 준다. 듣는 동안 다시 그려도 같은 표지면 그대로 둔다.
+  function paintArchiveGo() {
+    const items = archiveItems(), box = $('archiveCovers'), shown = items.slice(0, 5);
+    $('archiveGo').hidden = !items.length;
+    if (!items.length) return;
+    $('archiveSub').textContent = `지금까지 작품 ${items.length}개를 ${P.duration(items.reduce((n, x) => n + x.s, 0))} 들었습니다`;
+    const uris = shown.map(x => (x.g ? coverUri(x.g) : x.best.uri)), key = uris.join('|');
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    box.textContent = '';
+    for (const uri of uris) {
+      const t = el('span', 'tile track');
+      t.innerHTML = ICONS.track;
+      watchThumb(t, uri, 160);
+      box.append(t);
+    }
+  }
+  async function openArchive() {
+    arch.top = 0;
+    openSheet('archive');
+    await pullListens();
+    await loadLibrary();
+    await loadProgress([...new Set(archiveItems().flatMap(x => (x.g ? x.g.tracks.map(t => t.uri) : [])))]);
+    if (!$('sheet').hidden && sheetMode === 'archive') { const keep = $('sheetList').scrollTop; renderSheet(); $('sheetList').scrollTop = keep; }
+  }
+  $('archiveGo').onclick = openArchive;
+  function archiveDates(x) {
+    const now = new Date(), day = v => { const d = new Date(v); return `${d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '년 '}${d.getMonth() + 1}월 ${d.getDate()}일`; };
+    return x.first === x.last ? day(x.first) : `${day(x.first)} ~ ${day(x.last)}`;
+  }
+  function drawArchive() {
+    const ul = $('sheetList'), all = archiveItems(), done = all.filter(x => x.pct === 100), going = all.filter(x => x.pct !== 100);
+    $('sheetTitle').textContent = '내 기록보관함';
+    $('sheetPath').textContent = all.length ? `들은 작품 ${all.length}개 · 모두 ${P.duration(all.reduce((n, x) => n + x.s, 0))}` : '';
+    $('sheetEmpty').textContent = '아직 들은 작품이 없습니다. 30초 넘게 들으면 여기에 모입니다.';
+    $('sheetEmpty').hidden = all.length > 0;
+    if (!all.length) return;
+    const bar = el('li', 'archBar'), seg = el('span', 'textSeg');
+    for (const [key, name] of [['all', '전체'], ['going', `듣는 중 ${going.length}`], ['done', `다 들음 ${done.length}`]]) {
+      const b = el('button', arch.show === key ? 'on' : '', name);
+      b.setAttribute('aria-pressed', String(arch.show === key));
+      b.onclick = () => { arch.show = key; renderSheet(); };
+      seg.append(b);
+    }
+    const sort = el('button', 'archSort', ARCH_SORTS[arch.sort]);
+    sort.onclick = () => { const k = Object.keys(ARCH_SORTS); arch.sort = k[(k.indexOf(arch.sort) + 1) % k.length]; renderSheet(); };
+    bar.append(seg, sort); ul.append(bar);
+    const list = arch.show === 'done' ? done : arch.show === 'going' ? going : all;
+    if (arch.sort === 'long') list.sort((p, q) => q.s - p.s);
+    if (arch.sort === 'name') list.sort((p, q) => L.byName(p.name, q.name));
+    if (!list.length) ul.append(el('li', 'histNone', arch.show === 'done' ? '아직 끝까지 들은 작품이 없습니다.' : '듣는 중인 작품이 없습니다.'));
+    for (const x of list) {
+      const li = el('li', 'archItem'), b = el('button'), art = el('span', 'tile track'), text = el('span', 'text'), top = el('span', 'archTop'), line = el('span', 'heardBar');
+      art.innerHTML = ICONS.track;
+      watchThumb(art, x.g ? coverUri(x.g) : x.best.uri, 320);
+      top.append(el('span', 'name ellipsis', x.name), el('b', '', x.pct === 100 ? '다 들음' : x.pct ? x.pct + '%' : ''));
+      text.append(top, el('span', 'sub ellipsis', L.label(x.g ? x.g.artist : x.artist)));
+      if (x.total) { line.append(el('i')); line.firstChild.style.width = x.pct + '%'; text.append(line); }
+      text.append(el('span', 'archTime', `${P.duration(x.s)} 들음` + (x.total ? ` / 전체 ${P.duration(x.total / 1000)}` : '')));
+      text.append(el('span', 'sub ellipsis', [archiveDates(x), `트랙 ${x.uris.size}개`, x.marks ? `북마크 ${x.marks}개` : ''].filter(Boolean).join(' · ')));
+      b.append(art, text);
+      b.onclick = () => {
+        if (!x.g) { playLogged(x.best); return; } // 라이브러리에 없는 작품(폴더·ZIP)은 가장 오래 들은 트랙을 재생한다.
+        arch.top = ul.scrollTop;
+        openCollection(makeCollection('album', x.g)); collBack = 'archive';
+      };
+      li.append(b); ul.append(li);
+    }
+  }
+  // 정산에서 이어지는 순위와 많이 들은 날. 1위는 맨 위에 크게 나오므로 2위부터 적는다. 달력 위에 둔다.
+  let topOpen = false;
+  function renderHistTop(st) {
+    const ul = $('histTop'); ul.textContent = '';
+    if (!st.dayCount) return;
+    const m = histMonth.getMonth() + 1;
+    const section = (text, note) => { const li = el('li', 'secTitle', text); if (note) li.append(el('small', '', note)); ul.append(li); };
+    if (st.songs.length > 1) {
+      section('이어서 많이 들은 트랙', '재생 횟수 순');
+      st.songs.slice(1, topOpen ? 10 : 5).forEach((e, i) => {
+        const li = row({ tile: 'track', thumb: e.uri, name: e.t || '제목 없음', sub: `${e.n}회 · ${P.duration(e.s)} · ${L.label(e.al)}`, onTap: () => playLogged(e) });
+        li.querySelector('.tile').before(el('span', 'rank', String(i + 2)));
+        ul.append(li);
+      });
+      if (st.songs.length > 5) {
+        const li = el('li', 'moreRow'), b = el('button', '', topOpen ? '접기' : '10위까지 보기');
+        b.onclick = () => { const keep = $('histWrap').scrollTop; topOpen = !topOpen; renderHistTop(monthNow()); $('histWrap').scrollTop = keep; };
+        li.append(b); ul.append(li);
+      }
+    }
+    // 많이 들은 날: 그날 가장 오래 들은 작품의 표지가 들은 시간만큼 차오르는 세로 그래프. 누르면 그날 들은 트랙 목록을 연다.
+    section('많이 들은 날');
+    const best = topDays(st).slice(0, 5), most = best[0];
+    const chartLi = el('li', 'dayChart');
+    for (const [dd, day] of best.slice().sort((x, y) => x[0] - y[0])) {
+      const w = WEEK[new Date(histMonth.getFullYear(), m - 1, Number(dd)).getDay()];
+      const b = el('button', 'dayCol' + (dd === most[0] ? ' top' : '')), tube = el('span', 'tube'), fill = el('span', 'fill');
+      fill.style.height = (day.seconds / most[1].seconds * 200).toFixed(1) + 'px';
+      fill.innerHTML = ICONS.track;
+      watchThumb(fill, day.cover.uri, 320);
+      tube.append(el('span', 'time', P.duration(day.seconds)), fill);
+      b.append(tube, el('b', '', String(Number(dd))), el('small', '', w));
+      b.setAttribute('aria-label', `${m}월 ${Number(dd)}일, ${P.duration(day.seconds)}, 트랙 ${day.tracks.length}개`);
+      b.onclick = () => {
+        histDay = dd; renderHistList(monthNow());
+        const box = $('histWrap'); box.scrollTop += $('calCard').getBoundingClientRect().top - box.getBoundingClientRect().top;
+      };
+      chartLi.append(b);
+    }
+    // 처음 화면에 들어올 때 한 번만 차오른다(듣는 동안 다시 그려도 되풀이하지 않는다).
+    if (chartGrown !== histKey()) {
+      chartLi.classList.add('wait');
+      const key = histKey(), io = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting) return;
+        io.disconnect(); chartGrown = key; chartLi.classList.remove('wait');
+      }, { threshold: 0.4 });
+      io.observe(chartLi);
+    }
+    ul.append(chartLi);
+  }
   function renderHistList(st) {
     for (const b of $('calGrid').querySelectorAll('.calDay')) b.classList.toggle('sel', b.dataset.day === histDay);
-    const ul = $('histList'); ul.textContent = '';
+    const ul = $('histList'), stripAt = (ul.querySelector('.histStrip') || {}).scrollLeft || 0;
+    ul.textContent = '';
     const m = histMonth.getMonth() + 1;
     const section = text => ul.append(el('li', 'secTitle', text));
     const logRow = (e, sub) => row({ tile: 'track', thumb: e.uri, name: e.t || '제목 없음', sub, onTap: () => playLogged(e) });
@@ -2616,43 +2845,23 @@
       const prev = P.monthKey(new Date(histMonth.getFullYear(), histMonth.getMonth() - 1, 1));
       const recent = P.recent([[histKey(), monthData(histKey())], [prev, monthData(prev)]], 10);
       if (recent.length) {
-        // 처음엔 3개만 보이고, 더보기를 누르면 10개까지 펼친다.
+        // 표지를 옆으로 넘겨 본다.
         section('최근 들은 트랙');
-        const shown = recentOpen ? recent : recent.slice(0, RECENT_FOLDED);
-        for (const e of shown) ul.append(logRow(e, `${whenText(e.at)} · ${L.label(e.ar || e.al)}`));
-        if (recent.length > RECENT_FOLDED) {
-          const li = el('li', 'moreRow'), b = el('button', 'linkBtn', recentOpen ? '접기' : `더보기 (${recent.length - RECENT_FOLDED}개)`);
-          b.onclick = () => { const keep = $('histWrap').scrollTop; recentOpen = !recentOpen; renderHistList(monthNow()); $('histWrap').scrollTop = keep; };
-          li.append(b);
-          ul.append(li);
+        const li = el('li', 'stripRow'), strip = el('div', 'histStrip');
+        for (const e of recent) {
+          const b = el('button', 'stripItem'), art = el('span', 'tile track');
+          art.innerHTML = ICONS.track;
+          watchThumb(art, e.uri, 320);
+          b.append(art, el('span', 'name ellipsis', e.t || '제목 없음'), el('span', 'sub ellipsis', whenText(e.at)));
+          b.onclick = () => playLogged(e);
+          strip.append(b);
         }
+        li.append(strip);
+        ul.append(li);
+        strip.scrollLeft = stripAt;
       }
     }
-    if (!st.dayCount) { ul.append(el('li', 'histNone', '이 달에는 들은 기록이 없습니다.')); return; }
-    const head = el('li', 'secTitle histHead');
-    const share = el('button', 'linkBtn', '이미지로 저장·공유');
-    share.onclick = () => openRecap(monthNow(), histMonth.getFullYear(), histMonth.getMonth());
-    head.append(el('span', '', `${m}월 정산`), share);
-    ul.append(head);
-    const card = el('li', 'histSum');
-    for (const [v, k] of [[P.duration(st.seconds), '들은 시간'], [`${st.dayCount}일`, '들은 날'], [`${st.songs.length}개`, '들은 트랙']]) {
-      const c = el('div'); c.append(el('b', '', v), el('span', '', k)); card.append(c);
-    }
-    ul.append(card);
-    section('많이 들은 트랙');
-    st.songs.slice(0, 10).forEach((e, i) => {
-      const li = logRow(e, `${e.n}회 · ${P.duration(e.s)} · ${L.label(e.al)}`);
-      li.querySelector('.tile').before(el('span', 'rank', String(i + 1)));
-      ul.append(li);
-    });
-    // 많이 들은 날을 누르면 그날 들은 트랙 목록을 연다.
-    section('많이 들은 날');
-    topDays(st).slice(0, 5).forEach(([dd, day], i) => {
-      const w = WEEK[new Date(histMonth.getFullYear(), m - 1, Number(dd)).getDay()];
-      const li = row({ tile: 'track', thumb: day.tracks[0].uri, name: `${m}월 ${Number(dd)}일 (${w})`, sub: `${P.duration(day.seconds)} · 트랙 ${day.tracks.length}개`, onTap: () => { histDay = dd; renderHistList(monthNow()); $('histWrap').scrollTop = 0; } });
-      li.querySelector('.tile').before(el('span', 'rank', String(i + 1)));
-      ul.append(li);
-    });
+    if (!st.dayCount) return; // 기록이 없다는 말은 정산 카드에 나온다.
     const mk = histKey();
     histFoot(`${m}월 기록 모두 지우기`, () => {
       if (!confirm(`${m}월에 들은 기록을 모두 지울까요?`)) return;
@@ -3132,11 +3341,12 @@
     await B.setQueue(f.tracks, index, position, !!autoplay, f.path, f.name);
     sendRepeat();
     adoptMarks();
+    cloudLook();
   }
 
   // ---- 파일 / 북마크 리스트 ----
   // 다른 기기나 스토어 버전에서 가져온 북마크는 주소가 달라서 경로와 곡 이름으로도 찾는다.
-  const sameTrack = (t, m) => t.uri === m.uri || (t.title === m.title && !!t.dir && shortPath(t.dir) === shortPath(m.folder));
+  const sameTrack = (t, m) => t.uri === m.uri || (t.title === m.title && !!t.dir && shortPath(t.dir) === shortPath(m.folder)) || sameSound(t, m);
   function folderKeys(f) {
     const keys = [f.path, shortPath(f.path)];
     if (f.zip && f.parent != null) keys.push(shortPath(f.parent + '/' + f.name));
@@ -3145,7 +3355,7 @@
   function belongsTo(m, f) {
     if (f.virtual) return f.tracks.some(t => sameTrack(t, m));
     const keys = folderKeys(f);
-    return keys.includes(m.folder) || keys.includes(shortPath(m.folder)) || (!!m.label && keys.includes(m.label));
+    return keys.includes(m.folder) || keys.includes(shortPath(m.folder)) || (!!m.label && keys.includes(m.label)) || (!!m.fp && !!markSync && f.tracks.some(t => sameSound(t, m)));
   }
   function trackIndexOf(m, g = folder) {
     const i = g.tracks.findIndex(t => sameTrack(t, m));
@@ -3368,7 +3578,7 @@
   };
   $('exportShare').onclick = () => { B.shareText(`${exportTitle()} 북마크`, exporting.text).catch(() => toast('공유하지 못했습니다.')); };
   // 아래쪽 창은 닫기 버튼, 바깥 터치로 닫는다.
-  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['guideMenu', 'guideClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose'], ['pickMenu', 'pickClose'], ['coverMenu', 'coverClose']]) {
+  for (const [id, closeId] of [['info', 'infoClose'], ['exportMenu', 'exportClose'], ['guideMenu', 'guideClose'], ['licenses', 'licensesClose'], ['sleepMenu', 'sleepClose'], ['markMenu', 'markMenuClose'], ['excerptMenu', 'excerptClose'], ['recapMenu', 'recapClose'], ['itemMenu', 'itemMenuClose'], ['tagEditor', 'tagClose'], ['speedMenu', 'speedClose'], ['pickMenu', 'pickClose'], ['coverMenu', 'coverClose'], ['cloudMenu', 'cloudClose']]) {
     $(closeId).onclick = () => closeBottom(id);
     $(id).onclick = e => { if (e.target === $(id)) closeBottom(id); };
   }
@@ -3403,10 +3613,9 @@
   $('markEdit').onclick = () => { $('markMenu').hidden = true; openDialog(menuMark); };
   $('markDelete').onclick = () => { $('markMenu').hidden = true; removeMark(menuMark); };
   function removeMark(m) {
-    const before = marks();
-    save('bookmarks', before.filter(x => x.id !== m.id));
+    save('bookmarks', marks().filter(x => x.id !== m.id));
     if (!$('sheet').hidden) renderSheet();
-    toast('북마크를 삭제했습니다.', '되돌리기', () => { save('bookmarks', before); if (!$('sheet').hidden) renderSheet(); });
+    toast('북마크를 삭제했습니다.', '되돌리기', () => { save('bookmarks', [...marks(), m]); if (!$('sheet').hidden) renderSheet(); });
   }
 
   // 글자 수에 맞춰 크기를 줄이고 한국어는 글자 단위로도 줄바꿈한다.
@@ -4417,7 +4626,7 @@
   // ---- 전체 내보내기와 들여오기 ----
   // 앱 저장소(재생 기록, 북마크, 재생목록, 설정)와 네이티브 이어 듣기 기록(위치, 다 들음, 폴더별 마지막 트랙)을 파일 하나로.
   // 원스토어판에서 Play판으로, 또는 새 폰으로 옮길 때 쓴다.
-  const FULL_SKIP = k => k.startsWith('__') || k === 'waves' || k === 'lastAuto'; // 브라우저 미리보기·PWA의 이어 듣기는 exportResume이 따로 담는다.
+  const FULL_SKIP = k => k.startsWith('__') || k === 'waves' || k === 'lastAuto' || k.startsWith('sync.'); // 브라우저 미리보기·PWA의 이어 듣기는 exportResume이 따로 담는다.
   if (isIOS || B.web) $('btnFullExport').textContent = '전체 내보내기 (파일 앱)';
   $('btnFullExport').onclick = async () => {
     try {
@@ -4471,6 +4680,236 @@
     prefs.backupAsked = true; savePrefs();
     toast('북마크를 매주 자동으로 백업할까요?', '켜기', async () => { prefs.autoBackup = 'week'; savePrefs(); toast(await autoBackup() ? '자동 백업을 켰습니다. 설정에서 바꿀 수 있습니다.' : '백업하지 못했습니다. 설정에서 다시 해 주세요.'); });
   }
+  // ---- 북마크 연동 ----
+  // 사용자 본인의 구글 드라이브(앱 전용 칸)로 폰과 PC의 북마크를 오간다. 합치는 규칙은 sync.js에 있다.
+  // 처음 보는 트랙의 북마크는 물어본 뒤 붙이고, 한 번 붙은 트랙은 추가·수정·삭제가 자동으로 오간다.
+  const CLOUD_WAIT = 4000, CLOUD_EVERY = 60000, SOUNDS_KEEP = 3000;
+  const CLOUD_TEXT = { login: '로그인이 풀렸습니다. 다시 로그인해 주세요.', offline: '인터넷에 연결되지 않아 맞추지 못했습니다. 연결되면 다시 맞춥니다.', full: '구글 드라이브의 공간이 부족합니다.', scope: '로그인 화면에서 드라이브 사용을 허용해 주세요.', unregistered: '이 앱의 구글 로그인이 아직 등록되지 않았습니다.' };
+  let cloudInfo = load('sync.on', null), cloudReady = false, cloudBusy = false, cloudError = '', cloudTimer = 0, cloudLast = 0, lookTimer = 0;
+  const cloudFound = new Map(), cloudAsked = new Set(); // 목록 경로 → 맞는 북마크 수, 이미 알린 트랙
+  const cloudDrive = B.cloud && window.MarkSync ? window.MarkSync.createDrive(r => B.cloud.request(r)) : null;
+  const cloudWhy = e => (navigator.onLine === false || /fetch|network|offline/i.test(e.message) ? 'offline' : CLOUD_TEXT[e.message] ? e.message : 'google');
+  function openSync() {
+    markSync = window.MarkSync.createSync({
+      load, save: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+      marks, saveMarks: list => localStorage.setItem('bookmarks', JSON.stringify(list)),
+      audioIds: uris => B.audioIds(uris), placeOf: m => lastSeg(m.label || groupLabel(m.folder)), drive: cloudDrive,
+    });
+    marksSaved = () => { markSync.collect(); clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudSync, CLOUD_WAIT); };
+  }
+  function redrawAfterSync() {
+    if (!$('sheet').hidden && isMarkSheet() && !markPick) redrawMarks();
+    renderDial();
+    if (track()) renderProgress();
+  }
+  async function cloudSync(loud) {
+    if (!markSync || !cloudInfo) return false;
+    cloudBusy = true; renderCloud();
+    try {
+      const r = await markSync.sync();
+      cloudError = ''; cloudLast = Date.now();
+      cloudInfo.at = cloudLast;
+      save('sync.on', cloudInfo);
+      if (r.added || r.updated || r.removed) {
+        redrawAfterSync();
+        if (r.added) toast(`다른 기기의 북마크 ${r.added}개를 가져왔습니다.`);
+      } else if (loud === true) toast('북마크를 맞췄습니다.');
+      cloudFound.clear();
+      cloudLook();
+      return true;
+    } catch (e) {
+      cloudError = cloudWhy(e); cloudLast = Date.now();
+      if (loud === true) toast(CLOUD_TEXT[cloudError] || '맞추지 못했습니다. 잠시 뒤 다시 해 주세요.');
+      return false;
+    } finally { cloudBusy = false; renderCloud(); }
+  }
+  function renderCloud() {
+    $('cloudBox').hidden = !cloudReady;
+    if (!cloudReady) return;
+    const on = !!cloudInfo, wait = on && markSync ? markSync.waiting() : 0, d = on && cloudInfo.at ? new Date(cloudInfo.at) : null;
+    $('cloudLogin').hidden = on && cloudError !== 'login';
+    $('cloudLogin').textContent = on ? '다시 로그인' : '구글 계정으로 로그인';
+    $('cloudOn').hidden = !on;
+    $('cloudWho').textContent = on ? cloudInfo.who || '' : '';
+    $('cloudGet').hidden = !wait || !folder;
+    $('cloudState').textContent = cloudBusy ? '맞추는 중…' : cloudError ? CLOUD_TEXT[cloudError] || '맞추지 못했습니다. 잠시 뒤 다시 맞춥니다.'
+      : (d ? `마지막으로 맞춘 때: ${d.getMonth() + 1}월 ${d.getDate()}일 ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : '') + (on && markSync ? ` · 북마크 ${markSync.count()}개` : '') + (wait ? ` · 이 기기에 없는 것 ${wait}개` : '');
+  }
+  $('cloudLogin').onclick = async () => {
+    $('cloudLogin').disabled = true;
+    try {
+      await B.cloud.connect();
+      const who = await cloudDrive.account().catch(() => '');
+      if (cloudInfo && cloudInfo.who !== who && markSync) markSync.forget(); // 다른 계정: 앞 계정의 기록으로 지우거나 고치지 않는다
+      cloudInfo = { who, at: 0 };
+      cloudError = '';
+      save('sync.on', cloudInfo);
+      openSync();
+      await cloudSync(true);
+    } catch (e) {
+      if (e.message !== 'cancelled') toast(CLOUD_TEXT[cloudWhy(e)] || '로그인하지 못했습니다. 잠시 뒤 다시 해 주세요.');
+    } finally { $('cloudLogin').disabled = false; renderCloud(); }
+  };
+  $('cloudNow').onclick = () => cloudSync(true);
+  $('cloudGet').onclick = () => openCloudMenu(folder);
+  function cloudStop() {
+    clearTimeout(cloudTimer);
+    B.cloud.disconnect().catch(() => {});
+    cloudInfo = null; markSync = null; marksSaved = () => {}; cloudError = '';
+    localStorage.removeItem('sync.on');
+    cloudFound.clear(); cloudAsked.clear();
+    renderCloud();
+  }
+  $('cloudOff').onclick = () => {
+    if (!confirm('이 기기의 연결을 끊을까요?\n\n이 기기의 북마크와 드라이브에 올린 북마크는 그대로 남습니다.')) return;
+    if (markSync) markSync.forget();
+    cloudStop();
+    toast('연결을 끊었습니다.');
+  };
+  $('cloudWipe').onclick = async () => {
+    if (!confirm('드라이브에 올린 북마크를 모두 지우고 이 기기의 연결을 끊을까요?\n\n각 기기에 있는 북마크는 지워지지 않습니다. 다른 기기가 연결되어 있으면 그 기기의 북마크가 다시 올라갑니다.')) return;
+    try { await markSync.wipe(); cloudStop(); toast('드라이브에서 지우고 연결을 끊었습니다.'); }
+    catch (e) { toast(CLOUD_TEXT[cloudWhy(e)] || '지우지 못했습니다. 잠시 뒤 다시 해 주세요.'); }
+  };
+
+  // 목록의 트랙들이 어떤 소리인지 알아 둔다. 새로 알아낸 것이 있으면 true
+  async function learnSounds(tracks) {
+    const todo = [...new Set(tracks.map(t => t.uri))].filter(u => !soundOf.has(u));
+    let hit = false;
+    for (let i = 0; i < todo.length; i += 20) {
+      const got = await B.audioIds(todo.slice(i, i + 20)).catch(() => ({}));
+      for (const [u, id] of Object.entries(got)) { soundOf.set(u, id); hit = true; }
+    }
+    if (hit) {
+      while (soundOf.size > SOUNDS_KEEP) soundOf.delete(soundOf.keys().next().value);
+      try { save('sync.sounds', Object.fromEntries(soundOf)); } catch (e) { /* 공간이 없으면 다음에 다시 잰다 */ }
+    }
+    return hit;
+  }
+  const cloudOffers = g => markSync.offers(g.tracks.map(t => ({ uri: t.uri, title: t.title, duration: t.duration, folder: t.dir || g.path, fp: soundOf.get(t.uri) || '' })));
+  const cloudCount = list => list.reduce((n, x) => n + x.items.length, 0);
+  // 지금 목록에 맞는 다른 기기의 북마크가 있으면 알린다. 목록이 바뀔 때마다 부르므로 잠깐 모았다가 한 번 한다.
+  function cloudLook() {
+    if (!markSync) return;
+    cloudFound.clear();
+    clearTimeout(lookTimer);
+    lookTimer = setTimeout(async () => {
+      const g = folder;
+      if (!g || !markSync || (!markSync.waiting() && !marks().some(m => m.fp))) return;
+      const hit = await learnSounds(g.tracks);
+      if (g !== folder || !markSync) return;
+      if (hit) redrawAfterSync();
+      const ready = cloudOffers(g).filter(x => x.how === 'sound'), fresh = ready.filter(x => !cloudAsked.has(x.key + x.items.length));
+      if (!fresh.length) return;
+      for (const x of ready) cloudAsked.add(x.key + x.items.length);
+      toast(`다른 기기의 북마크 ${cloudCount(ready)}개가 있습니다.`, '가져오기', () => openCloudMenu(g));
+    }, 1200);
+  }
+  // 폴더·앨범·북마크 리스트 맨 위의 한 줄. always: 맞는 트랙이 없어도 보인다(북마크 리스트)
+  function cloudRow(ul, g, always) {
+    if (!markSync || !markSync.waiting() || !g) return;
+    const n = cloudFound.get(g.path);
+    if (n === undefined) {
+      cloudFound.set(g.path, 0);
+      learnSounds(g.tracks).then(() => {
+        if (!markSync) return;
+        const found = cloudCount(cloudOffers(g).filter(x => x.how));
+        cloudFound.set(g.path, found);
+        if (!found) return;
+        if (!$('sheet').hidden && (isMarkSheet() ? marksScope() === g : sheetColl === g)) redrawMarks();
+        else if (!$('folders').hidden && browsing === g) { const keep = $('browseList').scrollTop; renderBrowser(); $('browseList').scrollTop = keep; }
+      });
+    }
+    if (!n && !always) return;
+    const li = row({ tile: 'cloud', name: '다른 기기의 북마크 가져오기', sub: n ? `이 목록에 맞는 북마크 ${n}개` : `맞는 트랙을 찾지 못한 북마크 ${markSync.waiting()}개`, onTap: () => openCloudMenu(g) });
+    li.classList.add('pickable', 'cloudRow');
+    ul.append(li);
+  }
+  let cloudPicks = null, cloudFor = null;
+  async function openCloudMenu(g) {
+    if (!markSync || !g) return;
+    cloudFor = g; cloudPicks = new Map();
+    $('cloudSub').textContent = g.name || '';
+    $('cloudList').textContent = '';
+    $('cloudList').append(el('p', 'setNote', '트랙을 맞춰 보는 중…'));
+    $('cloudTake').disabled = true;
+    $('cloudMenu').hidden = false;
+    await learnSounds(g.tracks);
+    if (cloudFor !== g || !markSync || $('cloudMenu').hidden) return;
+    const list = cloudOffers(g), box = $('cloudList');
+    box.textContent = '';
+    const part = (how, title, note) => {
+      const some = list.filter(x => x.how === how);
+      if (!some.length) return;
+      // 못 찾은 것은 대개 다른 작품의 북마크라서 접어 둔다. 이것뿐이면 펴 놓는다.
+      const to = how ? box : el('details', 'cloudMore'), head = el(how ? 'h3' : 'summary', 'cloudHead', `${title} · 북마크 ${cloudCount(some)}개`);
+      if (!how) { to.open = some.length === list.length; box.append(to); }
+      to.append(head);
+      if (note) to.append(el('p', 'setNote', note));
+      for (const x of some) to.append(cloudItem(g, x));
+    };
+    part('sound', '소리가 같은 트랙');
+    part('name', '이름과 길이가 같은 트랙', '소리 데이터는 다릅니다. 같은 작품이면 눌러서 고르세요. 다음부터는 자동으로 이어집니다.');
+    part('', '못 찾은 트랙', '이 목록에 있는 트랙이면 직접 골라 주세요. 다른 목록에 있으면 그 목록을 연 뒤 가져오면 됩니다.');
+    if (!list.length) box.append(el('p', 'setNote', '가져올 북마크가 없습니다.'));
+    renderCloudTake();
+  }
+  function cloudItem(g, x) {
+    const line = el('div', 'cloudItem'), info = el('div', 'text');
+    info.append(el('div', 'name ellipsis', x.title));
+    info.append(el('div', 'sub ellipsis', [x.place, `북마크 ${x.items.length}개`].filter(Boolean).join(' · ') + (x.track && x.track.title !== x.title ? ` → ${x.track.title}` : '')));
+    line.append(info);
+    if (x.how) {
+      const b = el('button', 'switch');
+      b.append(el('i'));
+      b.setAttribute('role', 'switch');
+      b.setAttribute('aria-label', `${x.title}의 북마크 가져오기`);
+      const set = on => { if (on) cloudPicks.set(x, x.track); else cloudPicks.delete(x); b.classList.toggle('on', on); b.setAttribute('aria-checked', on); renderCloudTake(); };
+      b.onclick = () => set(!cloudPicks.has(x));
+      set(x.how === 'sound');
+      line.append(b);
+    } else {
+      const s = el('select', 'cloudSelect');
+      s.setAttribute('aria-label', `${x.title}의 북마크를 붙일 트랙`);
+      s.append(new Option('트랙 고르기', ''));
+      g.tracks.forEach((t, i) => s.append(new Option(t.title, i)));
+      s.onchange = () => {
+        const t = g.tracks[s.value];
+        if (t) cloudPicks.set(x, { uri: t.uri, title: t.title, duration: t.duration, folder: t.dir || g.path, fp: soundOf.get(t.uri) || '' }); else cloudPicks.delete(x);
+        renderCloudTake();
+      };
+      line.append(s);
+    }
+    return line;
+  }
+  function renderCloudTake() {
+    const n = cloudCount([...cloudPicks.keys()]);
+    $('cloudTake').disabled = !n;
+    $('cloudTake').textContent = n ? `북마크 ${n}개 가져오기` : '가져오기';
+  }
+  $('cloudTake').onclick = () => {
+    const n = markSync ? markSync.take([...cloudPicks].map(([group, t]) => ({ group, track: t }))) : 0;
+    closeBottom('cloudMenu');
+    toast(`북마크 ${n}개를 가져왔습니다.`);
+    cloudFound.clear();
+    redrawAfterSync();
+    if (!$('sheet').hidden && !isMarkSheet()) redrawMarks();
+    if (!$('folders').hidden && browsing) renderBrowser();
+    renderCloud();
+    cloudSync();
+  };
+  async function startCloud() {
+    if (!cloudDrive) return;
+    cloudReady = await B.cloud.ready().catch(() => false);
+    if (cloudReady && cloudInfo) { openSync(); cloudSync(); }
+    renderCloud();
+  }
+  setTimeout(startCloud, 1500);
+  const cloudTick = () => { if (!document.hidden && !cloudBusy && Date.now() - cloudLast > CLOUD_EVERY && cloudError !== 'login') cloudSync(); };
+  setInterval(cloudTick, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - cloudLast > 5000 && !cloudBusy && cloudError !== 'login') cloudSync(); });
+  window.addEventListener('online', () => { if (!cloudBusy) cloudSync(); });
+
   // 같은 날 같은 트랙은 더 오래 들은 쪽을 남긴다. 같은 파일을 두 번 들여와도 시간이 두 배가 되지 않는다.
   function mergeMonth(cur, inc) {
     for (const [dd, day] of Object.entries(inc || {})) {
@@ -4603,6 +5042,7 @@
         locateZips(whole).then(() => { if (!$('sheet').hidden && isMarkSheet()) renderSheet(); });
       }
     }
+    if (!markPick && !q) cloudRow(ul, g, true);
     const list = markShown = groups.flatMap(x => x.items);
     $('markTools').hidden = !whole.length;
     $('btnExport').hidden = !all.length || every || !!markPick;
@@ -4766,6 +5206,7 @@
         return;
       }
       $('btnAddAll').hidden = false;
+      cloudRow(ul, c);
       c.tracks.forEach((t, i) => {
         const li = trackProg(row({ tile: 'track', thumb: t.uri, name: L.shownName(t), sub: `${L.label(t.artist)} · ${fmt(t.duration)}`, onTap: () => playFrom(c, i) }), t);
         li.append(action('info', '자세히 보기', () => openInfo(t)));
@@ -4775,6 +5216,7 @@
       });
       return;
     }
+    if (sheetMode === 'archive') { drawArchive(); return; }
     if (sheetMode === 'favs') {
       // 앨범 즐겨찾기를 위에, 폴더 즐겨찾기를 아래에 둔다. 앨범은 음악 목록을 읽어야 알 수 있다.
       const list = favs(), favSet = albumFavs();
@@ -5062,7 +5504,7 @@
     if (r.play && folder && !playing) B.play();
     // 알림·퀵패널의 미디어 카드로 열었으면 재생 화면으로 간다.
     if (r.player && folder) {
-      for (const id of ['guideMenu', 'excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses', 'itemMenu', 'tagEditor', 'speedMenu', 'coverMenu']) if (!$(id).hidden) closeBottom(id);
+      for (const id of ['guideMenu', 'excerptMenu', 'recapMenu', 'markMenu', 'sleepMenu', 'exportMenu', 'info', 'licenses', 'itemMenu', 'tagEditor', 'speedMenu', 'coverMenu', 'cloudMenu']) if (!$(id).hidden) closeBottom(id);
       $('dialog').hidden = $('nameDialog').hidden = true;
       show('player');
     }
@@ -5134,6 +5576,7 @@
     renderSkip('skipFwd', 'skipFwdChips', 'skipFwdValue');
     renderEq();
     renderAuto();
+    renderCloud();
     $('gestureToggle').classList.toggle('on', prefs.gestures);
     show('settings');
   }
@@ -5381,7 +5824,7 @@
     savePrefs();
     document.documentElement.dataset.theme = shown;
     document.documentElement.classList.toggle('light', !theme.dark);
-    B.setTheme(!!theme.dark, theme.bg).catch(() => {});
+    tellTheme();
     dial.knob = false; setDialColor();
     syncWidget();
     for (const b of $('themeChips').children) b.classList.toggle('on', b.dataset.theme === key);
@@ -5646,8 +6089,8 @@
     window.Gesture.drag($('folders'), {
       dirs: ['left', 'right'],
       canStart: e => {
-        if (!prefs.gestures || picking || plPick || sliding || libQuery || e.target.closest('input, textarea, .rail, .tabs, .crumbs, .grip, #mini, #pickBar, #plPickBar, #searchBar, #shelfStage')) return false;
-        mode = e.target.closest('.calHead, .calWeek, #calGrid') ? 'month' : 'tab';
+        if (!prefs.gestures || picking || plPick || sliding || libQuery || e.target.closest('input, textarea, .rail, .tabs, .crumbs, .grip, #mini, #pickBar, #plPickBar, #searchBar, #shelfStage, .histStrip')) return false;
+        mode = e.target.closest('#histHero, #calCard') ? 'month' : 'tab';
         return true;
       },
       onStart: () => {
@@ -5729,6 +6172,8 @@
     library = null;
     tagCache.clear();
     clearThumbs();
+    heroUri = null;
+    $('archiveCovers').dataset.key = '';
   }
   pullToRefresh($('folders'), t => t.closest('#browseList, #libList, #histWrap'), async () => {
     forgetCaches();
@@ -5798,7 +6243,7 @@
   })();
 
   // 아래쪽 창은 위쪽을 잡고 내려서 닫는다.
-  for (const id of ['info', 'exportMenu', 'guideMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu', 'coverMenu']) {
+  for (const id of ['info', 'exportMenu', 'guideMenu', 'licenses', 'sleepMenu', 'markMenu', 'excerptMenu', 'recapMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu', 'coverMenu', 'cloudMenu']) {
     const panel = $(id).querySelector('.infoPanel');
     window.Gesture.drag(panel, {
       dirs: ['down'],
@@ -5929,7 +6374,7 @@
   const nativeApp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
   if (nativeApp) nativeApp.addListener('backButton', () => {
     if (!$('nameDialog').hidden) { $('nameDialog').hidden = true; return; }
-    const open = ['guideMenu', 'recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu', 'coverMenu'].find(id => !$(id).hidden);
+    const open = ['guideMenu', 'recapMenu', 'excerptMenu', 'markMenu', 'sleepMenu', 'licenses', 'info', 'exportMenu', 'itemMenu', 'tagEditor', 'speedMenu', 'pickMenu', 'coverMenu', 'cloudMenu'].find(id => !$(id).hidden);
     if (open) closeBottom(open);
     else if (!$('dialog').hidden) $('dialog').hidden = true;
     else if (!$('settings').hidden) closeSettings();

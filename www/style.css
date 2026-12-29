@@ -320,31 +320,129 @@ li.on .tile { background: var(--solid); color: var(--onSolid); }
 .albumCard .tile > svg { width: 34%; height: 34%; }
 .albumCard .name { margin-top: 8px; font-size: 14px; font-weight: 600; }
 .albumCard .sub { margin-top: 2px; }
-/* 기록: 달마다 들은 앨범을 날짜 칸에 붙이고, 아래에 정산을 둔다. */
+/* 기록: 맨 위에 정산 카드(가장 많이 들은 트랙의 앨범아트가 배경), 그 아래 달력과 목록. */
 .histWrap { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; margin: 0 calc(var(--pad) * -1); padding: 0 var(--pad); }
-.calHead { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
-.calHead h2 { margin: 0; font-size: 17px; font-weight: 700; }
-.calHead .icon:disabled { opacity: .25; }
-.calWeek, .calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.calWeek { margin: 4px 0 6px; font-size: 11px; color: var(--dim); text-align: center; }
+/* 상자를 겹치지 않는다. 앨범아트는 화면 양끝까지 채우고, 나머지는 모두 --pad 선에 맞춘다. 모서리는 거의 각지게 둔다(둥근 카드는 투박해 보인다고 했다). */
+/* 정산 글자는 어떤 색상 테마에서도 흰색이다. 밝은 표지 위에서도 읽히도록 아래쪽을 어둡게 덮는다. */
+.histHero { position: relative; display: flex; flex-direction: column; min-height: min(480px, 58vh); padding: 2px 0 16px; color: #fff; }
+.histHero.none { min-height: 210px; }
+.heroBack { position: absolute; z-index: -1; top: 0; left: 0; right: 0; overflow: hidden; opacity: 0; pointer-events: none; transition: opacity .28s ease; background: linear-gradient(155deg, var(--heroA), var(--heroB)); will-change: transform; }
+/* 블랙 테마만 아래가 배경으로 스며든다. 밝은 테마에서 스며들게 하면 검은 그늘이 연기처럼 탁해 보인다. */
+:root:not(.light) .histHero { padding-bottom: 70px; }
+:root:not(.light) .heroBack { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 78px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 78px), transparent); }
+:root:not(.light) #histTop .secTitle:first-child { padding-top: 6px; }
+.overArt .heroBack { opacity: 1; }
+#heroArt { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .35s ease; }
+#heroArt.on { opacity: 1; }
+.heroBack::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,.5) 60%, rgba(0,0,0,.76) 78%, rgba(0,0,0,.84)); }
+/* 제목과 탭 뒤의 그늘. 배경이 올라가도 제자리에 있어서 밝은 표지가 지나가도 제목이 읽힌다. */
+#folders::after { content: ""; position: absolute; z-index: -1; top: 0; right: 0; left: 0; height: calc(var(--headH, 0px) + 110px); opacity: 0; pointer-events: none; transition: opacity .28s ease; background: linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,.42) 62%, transparent); }
+#folders.overArt::after { opacity: 1; }
+#folders > .bar, #folders > .tabs button { transition: color .28s ease; }
+.overArt > .bar, .overArt > .tabs, .overArt > .searchBar { --ink: 255,255,255; --fg: #fff; --dim: rgba(255,255,255,.84); color: #fff; }
+/* 글자가 탭 밑으로 들어갈 때 칼로 자른 듯 끊기지 않게 */
+.scrolled .histWrap { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px); mask-image: linear-gradient(to bottom, transparent, #000 20px); }
+.heroTop { display: flex; align-items: center; }
+.heroTop, .heroSum { text-shadow: 0 1px 12px rgba(0,0,0,.35); }
+.heroTop h2 { margin: 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.heroTop .icon { width: 36px; height: 44px; }
+.heroTop .icon svg { width: 16px; height: 16px; }
+.heroTop #heroShare svg { width: 21px; height: 21px; }
+.heroTop .icon:first-child { margin-left: -12px; }
+.heroTop .icon:last-child { margin-right: -8px; }
+.heroTop .icon:disabled { opacity: .3; }
+.heroSum { margin-top: auto; padding: 24px 0 18px; display: flex; flex-direction: column; }
+.heroSum small { font-size: 13px; font-weight: 600; }
+.heroSum b { margin: 0 0 6px -2px; font-size: 60px; font-weight: 700; line-height: 1.08; letter-spacing: -2.5px; font-variant-numeric: tabular-nums; }
+.heroSum b:empty { display: none; }
+.heroSum b i { font-style: normal; font-size: 20px; font-weight: 600; letter-spacing: 0; margin: 0 10px 0 4px; }
+.heroSum span { font-size: 14px; opacity: .86; }
+.histHero.none .heroSum span { margin-top: 6px; }
+.heroTrack { display: flex; align-items: center; gap: 16px; width: 100%; padding: 14px 0 4px; text-align: left; border-top: 1px solid rgba(255,255,255,.26); }
+.heroTrack .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.heroTrack small, .heroTrack .text span { font-size: 12px; opacity: .8; }
+.heroTrack .text b { margin: 3px 0 2px; font-size: 16px; font-weight: 600; }
+.heroPlay { flex: none; width: 26px; height: 26px; }
+.calCard { margin: 0; padding-top: 34px; }
+.calName, .histWrap .list .secTitle { display: flex; align-items: baseline; justify-content: space-between; font-size: 17px; font-weight: 700; letter-spacing: -.3px; color: var(--fg); }
+.calName { margin: 0 0 14px; }
+.calName small, .histWrap .list .secTitle small { font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--dim); }
+.calWeek, .calGrid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.calWeek { margin: 0 0 8px; font-size: 11px; color: var(--dim); text-align: center; }
 .calWeek span:first-child { color: var(--danger); }
-.calDay { position: relative; aspect-ratio: 1 / 1; border-radius: 10px; display: grid; place-items: center; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.calDay { position: relative; aspect-ratio: 1 / 1; border-radius: 3px; display: grid; place-items: center; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .calDay:disabled { opacity: 1; }
 .calDay.today { color: var(--fg); font-weight: 700; }
-.calDay.today::after { content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--fg); pointer-events: none; }
+.calDay.today::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 14px; height: 2px; margin-left: -7px; background: var(--fg); pointer-events: none; }
+.calDay.today.has::after { background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.6); }
 .calDay .art { position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; overflow: hidden; display: grid; place-items: center; background: var(--glass); color: var(--fg); }
 .calDay .art > svg { width: 42%; height: 42%; opacity: .6; }
 .calDay .art img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
 .calDay.has .num { position: absolute; left: 4px; top: 3px; font-size: 10px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
 .calDay.sel { box-shadow: 0 0 0 2.5px var(--highlight); z-index: 1; }
-.histWrap .list { overflow: visible; flex: none; margin-top: 6px; }
-.histSum { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 14px 6px !important; background: var(--glass); }
-.histSum div { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
-.histSum b { font-size: 17px; font-weight: 700; }
-.histSum span { font-size: 12px; color: var(--dim); }
+.histWrap .list { overflow: visible; flex: none; margin: 6px -10px 0; padding-left: 0; padding-right: 0; }
 .histNone { justify-content: center; padding: 28px 10px !important; color: var(--dim); font-size: 14px; }
-.list .histHead { display: flex; align-items: baseline; justify-content: space-between; }
-.histHead .linkBtn { margin: 0; padding: 0; font-size: 12px; }
+/* 기록 화면의 구역 제목은 목록 이름표가 아니라 제목처럼 크게 */
+.histWrap .list .secTitle { padding: 34px 10px 12px; }
+#histTop .secTitle:first-child { padding-top: 24px; }
+.histWrap .list .rank { width: 22px; margin-right: 4px; text-align: left; font-size: 16px; font-weight: 600; color: var(--fg); }
+.histWrap .list .tile { width: 46px; height: 46px; border-radius: 3px; }
+.histWrap .list .tile img { border-radius: inherit; }
+.histWrap .list .yearBanner { margin-top: 24px; padding: 0 10px !important; }
+.histWrap .list .yearBanner button { gap: 10px; padding: 14px 12px; border-radius: 4px; box-shadow: none; }
+.histWrap .list .yearBanner b { font-size: 16px; letter-spacing: 0; }
+.histWrap .list .moreRow { padding: 6px 10px 0; }
+.moreRow button { flex: 1; width: 100%; height: 42px; font-size: 13px; font-weight: 600; color: var(--dim); border-top: 1px solid var(--line); }
+.histWrap .list .stripRow { display: block; padding: 0; }
+.histStrip { display: flex; margin: 0 calc(10px - var(--pad)); padding: 0 var(--pad); overflow-x: auto; touch-action: pan-x pan-y; overscroll-behavior-x: contain; scrollbar-width: none; }
+.histStrip::-webkit-scrollbar { display: none; }
+.stripItem { flex: none; width: 136px; margin-right: 8px; text-align: left; }
+.histWrap .list .stripItem .tile { width: 136px; height: 136px; overflow: hidden; }
+.stripItem .tile > svg { width: 30%; height: 30%; }
+.stripItem .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.stripItem .name { display: block; margin-top: 9px; font-size: 13px; font-weight: 600; }
+.stripItem .sub { display: block; margin-top: 2px; }
+/* 많이 들은 날: 표지로 채운 막대가 한 기준선 위에 선다. 높이는 들은 시간 그대로다. */
+.histWrap .list .dayChart { display: flex; align-items: stretch; gap: 6px; padding: 0 10px; border-radius: 0; }
+.dayCol { flex: 1 1 0; min-width: 0; max-width: 20%; display: flex; flex-direction: column; align-items: flex-start; font-variant-numeric: tabular-nums; }
+.dayCol .tube { width: 100%; height: 220px; display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--faint); }
+.dayCol .time { flex: none; margin-bottom: 6px; text-align: left; font-size: 11px; line-height: 14px; font-weight: 500; letter-spacing: -.3px; color: var(--dim); white-space: nowrap; }
+.dayCol .fill { flex: none; position: relative; max-height: 200px; min-height: 3px; border-radius: 3px 3px 0 0; overflow: hidden; display: grid; place-items: center; background: linear-gradient(to top, var(--heroB), var(--heroA)); color: #fff; clip-path: inset(0 0 0 0); transition: clip-path .8s cubic-bezier(.2,.8,.2,1); }
+.dayCol:nth-child(2) .fill { transition-delay: .07s; } .dayCol:nth-child(3) .fill { transition-delay: .14s; } .dayCol:nth-child(4) .fill { transition-delay: .21s; } .dayCol:nth-child(5) .fill { transition-delay: .28s; }
+.dayChart.wait .fill { clip-path: inset(100% 0 0 0); }
+.dayCol .fill > svg { width: 18px; height: 18px; }
+.dayCol .fill img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+.dayCol b { margin-top: 8px; font-size: 16px; font-weight: 500; color: var(--dim); }
+.dayCol small { font-size: 11px; color: var(--dim); }
+.dayCol.top .time, .dayCol.top b { font-weight: 800; color: var(--fg); }
+@media (prefers-reduced-motion: reduce) { .dayCol .fill { transition: none; } }
+/* 내 기록보관함: 정산 바로 아래의 입구와 보관함 화면 */
+.archiveGo { display: block; width: 100%; padding: 22px 0 24px; text-align: left; border-bottom: 1px solid var(--line); }
+.archHead { display: flex; align-items: center; }
+.archHead .text { flex: 1; min-width: 0; }
+.archHead b { display: block; font-size: 17px; font-weight: 700; letter-spacing: -.3px; }
+.archHead .sub { display: block; font-size: 13px; }
+.archCovers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 14px; max-width: 520px; }
+.archCovers .tile { width: 100%; height: auto; aspect-ratio: 1 / 1; min-height: 52px; border-radius: 3px; overflow: hidden; }
+:root:not(.light) .archiveGo { padding-top: 4px; }
+.textSeg { display: flex; }
+.textSeg button { padding: 10px 14px 10px 0; font-size: 14px; font-weight: 500; color: var(--dim); }
+.textSeg button.on { font-weight: 700; color: var(--fg); }
+.list .archBar { justify-content: space-between; padding: 4px 10px; }
+.archSort { padding: 10px 0; font-size: 13px; color: var(--dim); }
+.list .archItem { display: block; padding: 0; }
+.archItem + .archItem { border-radius: 0; }
+.archItem button { display: flex; align-items: center; width: 100%; padding: 11px 10px; text-align: left; }
+.archItem .tile { width: 96px; height: 96px; margin-right: 16px; border-radius: 3px; overflow: hidden; }
+.archItem .text { flex: 1; min-width: 0; display: block; }
+.archItem .sub { display: block; }
+.archTop { display: flex; align-items: baseline; }
+.archTop .name { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
+.archTop b { flex: none; margin-left: 10px; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.heardBar { display: block; height: 3px; margin: 9px 0 8px; background: rgba(var(--ink),.14); }
+.heardBar i { display: block; height: 100%; background: var(--solid); }
+.archTime { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.heardBar + .archTime { margin-top: 0; }
 /* 정산 이미지는 목록 길이만큼 길어진다. 미리보기는 폭에 맞추고 위아래로 스크롤한다. */
 .recapScroll { flex: 1; min-height: 0; overflow-y: auto; margin: 14px 0; border-radius: 12px; }
 #recapCanvas { display: block; width: min(100%, 420px); height: auto; margin: 0 auto; border-radius: 12px; }
@@ -438,6 +536,9 @@ input, textarea, button, select { font-family: inherit; }
   #player .thumb { display: none; }
   #player .artWrap { padding: 0; }
   #player .extras { display: none; }
+  .histHero { min-height: 0; }
+  .heroSum { padding: 10px 0 12px; }
+  .heroSum b { font-size: 42px; }
 }
 
 /* 좁은 화면(커버화면 등): 컨트롤 간격을 좁힌다. */
@@ -597,10 +698,6 @@ input, textarea, button, select { font-family: inherit; }
 #pickList li.picked .act { color: var(--highlight); }
 #pickList li.inList { opacity: .45; }
 
-/* 기록: 최근 들은 트랙 더보기·접기 */
-.list .moreRow { justify-content: center; padding: 4px 10px 6px; }
-.moreRow .linkBtn { margin: 0; padding: 8px 12px; color: var(--dim); }
-
 /* 재생목록 여러 개 삭제 */
 .pickBar .pill.danger { background: #e5484d; color: #fff; box-shadow: none; }
 .pickBar .pill.danger:disabled { opacity: .35; }
@@ -694,3 +791,17 @@ input, textarea, button, select { font-family: inherit; }
 /* 위쪽 폴더 카드의 시간도 눌러서 남은 시간으로 바꾼다. */
 #folderTime { cursor: pointer; padding: 4px 0; margin: -4px 0; }
 #folderTime.left { color: var(--fg); }
+
+/* ---- 북마크 연동 ---- */
+.cloudList { flex: 1; min-height: 0; overflow-y: auto; margin: 12px 0; }
+.cloudHead { margin: 14px 0 2px; font-size: 13px; font-weight: 700; }
+.cloudHead:first-child { margin-top: 0; }
+.cloudMore .cloudHead { padding: 8px 0; cursor: pointer; }
+.cloudItem { display: flex; align-items: center; min-height: 52px; border-bottom: 1px solid rgba(var(--ink),.08); }
+.cloudItem .text { flex: 1; min-width: 0; margin-right: 12px; }
+.cloudItem .name { font-size: 14px; }
+.cloudItem .sub { margin-top: 2px; font-size: 12px; color: var(--dim); }
+.cloudItem .switch { flex: none; }
+.cloudSelect { flex: none; width: 128px; height: 36px; padding: 0 8px; font: inherit; font-size: 13px; color: inherit; background: var(--panel); border: 1px solid rgba(var(--ink),.2); border-radius: 6px; }
+#cloudTake { flex: none; }
+#cloudTake:disabled { opacity: .4; }

@@ -17,8 +17,8 @@ android {
         applicationId "com.snet.musicapk"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 29
-        versionName "2.7.2"
+        versionCode 30
+        versionName "2.8"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // -PwebDebug를 주면 release 빌드에서도 WebView 검사(CDP)를 켠다. 테스트 앱(personal)에만 적용된다.
         buildConfigField "boolean", "WEB_DEBUG", "false"
@@ -39,12 +39,15 @@ android {
             // -PstoreMode를 주면 테스트 앱이 스토어판처럼 동작한다(폴더 연결, 연결한 폴더만 라이브러리에). 폰 테스트용.
             buildConfigField "boolean", "STORE", project.hasProperty('storeMode') ? "true" : "false"
             buildConfigField "boolean", "WEB_DEBUG", project.hasProperty('webDebug') ? "true" : "false"
+            // 구글 로그인(북마크 연동). 빌드마다 패키지와 서명 키를 Google Cloud에 등록해야 로그인된다(store/google-login.md).
+            buildConfigField "boolean", "CLOUD", "true"
         }
         // Google Play 버전. 패키지 ID는 첫 업로드 뒤에는 바꿀 수 없다.
         store {
             dimension "distribution"
             applicationId "com.snet.divaudio"
             buildConfigField "boolean", "STORE", "true"
+            buildConfigField "boolean", "CLOUD", "true"
         }
         // 원스토어 버전. 원스토어는 다른 마켓과 패키지 이름을 나누라고 권한다. 등록 뒤에는 바꿀 수 없다.
         // 업로드 키로 직접 서명한 APK를 올린다(원스토어 콘솔: 바이너리 유형 APK, 서명키 '앱 서명 사용 안함').
@@ -52,6 +55,7 @@ android {
             dimension "distribution"
             applicationId "com.snet.divaudio.onestore"
             buildConfigField "boolean", "STORE", "true"
+            buildConfigField "boolean", "CLOUD", "true"
         }
     }
     // 권한은 Google Play 버전과 같다.
@@ -113,6 +117,8 @@ dependencies {
     implementation "androidx.media3:media3-session:1.8.0"
     // 태그·앨범아트 쓰기 (MP3, FLAC, M4A, OGG, WAV)
     implementation "net.jthink:jaudiotagger:3.0.1"
+    // 북마크 연동의 구글 로그인
+    implementation "com.google.android.gms:play-services-auth:22.0.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
